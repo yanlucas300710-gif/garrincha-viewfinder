@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Sectors (name, price, Street View camera) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices and views.
+- Street View uses the Maps Embed API iframe with the managed browser key (`VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`). Why: no server calls needed for a view-only embed.
