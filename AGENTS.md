@@ -30,5 +30,6 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Sectors (name, price, Street View camera) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices and views.
+- Sectors (ring, side, name, price, height label, Street View camera) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices and views.
+- The selected sector is the `setor` search param on `/`; the active ring tab is derived from it, not separate state. Why: map, tabs and view can never disagree, and links are shareable.
 - Street View uses the Maps Embed API iframe with the managed browser key (`VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`). Why: no server calls needed for a view-only embed.

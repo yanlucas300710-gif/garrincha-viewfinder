@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { CheckCircle2, Info, Rotate3d } from "lucide-react";
+import { CheckCircle2, Info, Mountain, Rotate3d, Sprout } from "lucide-react";
 
 import { StadiumMap } from "@/components/StadiumMap";
 import {
@@ -11,13 +11,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatPrice, getSector, streetViewUrl, type SectorId } from "@/lib/sectors";
+import {
+  DEFAULT_SECTOR,
+  formatPrice,
+  getSector,
+  isSectorId,
+  streetViewUrl,
+  type SectorId,
+} from "@/lib/sectors";
 
-const TITLE = "Ingressos — Arena BRB Mané Garrincha";
+const TITLE = "Supercopa Rei — Ingressos | Arena BRB Mané Garrincha";
 const DESCRIPTION =
-  "Escolha seu setor no mapa da Arena BRB Mané Garrincha, veja a vista em 360° e garanta seu ingresso.";
+  "Compre seu ingresso para a Supercopa Rei na Arena BRB Mané Garrincha: escolha entre Anel Inferior e Superior e veja a vista 360° do setor.";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { setor?: string } => {
+    const value = search["setor"];
+    return typeof value === "string" ? { setor: value } : {};
+  },
   head: () => ({
     meta: [
       { title: TITLE },
@@ -32,46 +43,65 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const [selected, setSelected] = useState<SectorId>("norte");
+  const { setor } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const selected: SectorId = isSectorId(setor) ? setor : DEFAULT_SECTOR;
   const [confirmed, setConfirmed] = useState(false);
   const sector = getSector(selected);
   const viewUrl = streetViewUrl(
     sector,
     import.meta.env["VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY"] as string | undefined,
   );
+  const HeightIcon = sector.tier === "superior" ? Mountain : Sprout;
+
+  const select = (id: SectorId) => {
+    void navigate({ to: ".", search: { setor: id }, replace: true, resetScroll: false });
+  };
 
   return (
     <div className="min-h-screen bg-(image:--gradient-night) bg-fixed">
-      <main className="mx-auto w-full max-w-md px-4 pt-6 pb-10">
-        <header className="mb-6">
-          <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-            Brasília · DF
+      <header className="border-b border-primary/40 bg-background/80 backdrop-blur-sm">
+        <div className="mx-auto w-full max-w-md px-4 py-3">
+          <p className="text-center font-display text-sm leading-tight font-bold tracking-[0.14em] text-primary uppercase">
+            Supercopa Rei <span aria-hidden="true">•</span> Arena BRB Mané Garrincha
           </p>
-          <h1 className="mt-1 font-display text-4xl leading-none font-extrabold tracking-wide uppercase">
-            Arena BRB
-            <br />
-            Mané Garrincha
+        </div>
+        <div className="h-0.5 bg-(image:--gradient-gold)" aria-hidden="true" />
+      </header>
+
+      <main className="mx-auto w-full max-w-md px-4 pt-6 pb-10">
+        <div className="mb-6">
+          <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+            Ingressos oficiais · Brasília, DF
+          </p>
+          <h1 className="mt-1 font-display text-5xl leading-none font-extrabold tracking-wide uppercase">
+            Supercopa <span className="text-primary">Rei</span>
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Toque em um setor para ver o preço e a vista do lugar.
           </p>
-        </header>
+        </div>
 
         <section aria-labelledby="mapa" className="rounded-2xl border border-border bg-card/60 p-4">
           <h2 id="mapa" className="mb-3 font-display text-xl font-bold tracking-wide uppercase">
             Escolha seu setor
           </h2>
-          <StadiumMap selected={selected} onSelect={setSelected} />
+          <StadiumMap selected={selected} onSelect={select} />
         </section>
 
         <section aria-labelledby="visao" className="mt-6">
-          <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+          <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
             <div className="min-w-0">
-              <h2 id="visao" className="font-display text-2xl font-bold tracking-wide uppercase">
-                Visão do seu assento
+              <h2
+                id="visao"
+                data-testid="view-title"
+                className="font-display text-2xl leading-tight font-bold tracking-wide uppercase"
+              >
+                Visão do Assento: <span className="text-primary">{sector.name}</span>
               </h2>
               <p className="truncate text-sm text-muted-foreground" data-testid="selected-sector">
-                {sector.name} · {formatPrice(sector.price)}
+                {sector.tier === "superior" ? "Anel Superior" : "Anel Inferior"} ·{" "}
+                {formatPrice(sector.price)}
               </p>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium">
@@ -79,6 +109,14 @@ function Index() {
               360°
             </span>
           </div>
+
+          <p
+            data-testid="height-badge"
+            className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-primary/50 bg-primary/10 px-3 py-1.5 text-sm font-semibold text-primary"
+          >
+            <HeightIcon className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{sector.heightLabel}</span>
+          </p>
 
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-stadium)">
             {viewUrl ? (
@@ -126,9 +164,11 @@ function Index() {
             <DialogTitle className="font-display text-2xl tracking-wide uppercase">
               Ingresso reservado
             </DialogTitle>
-            <DialogDescription>{sector.description}</DialogDescription>
+            <DialogDescription>{sector.heightLabel}.</DialogDescription>
           </DialogHeader>
           <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-xl border border-border bg-secondary p-4 text-sm">
+            <dt className="text-muted-foreground">Evento</dt>
+            <dd className="text-right font-medium">Supercopa Rei</dd>
             <dt className="text-muted-foreground">Local</dt>
             <dd className="text-right font-medium">Arena BRB Mané Garrincha</dd>
             <dt className="text-muted-foreground">Setor</dt>

@@ -1,25 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { SECTORS, formatPrice, getSector } from "@/lib/sectors";
+import { SECTORS, TIERS, formatPrice, getSector, sectorsOfTier, type SectorId } from "@/lib/sectors";
 
 describe("ticket prices", () => {
-  it("has exactly the four sectors on sale", () => {
-    expect(SECTORS.map((s) => s.name)).toEqual([
-      "Setor Norte",
-      "Setor Sul",
-      "Setor Leste",
-      "Camarote VIP",
-    ]);
+  it("has exactly the eight sectors on sale", () => {
+    expect(SECTORS.map((s) => s.name).sort()).toEqual(
+      [
+        "Inferior Norte",
+        "Inferior Sul",
+        "Inferior Leste",
+        "Inferior Oeste",
+        "Superior Norte",
+        "Superior Sul",
+        "Superior Leste",
+        "Superior Oeste",
+      ].sort(),
+    );
   });
-  it("Setor Norte costs R$ 150", () => {
-    expect(formatPrice(getSector("norte").price)).toBe("R$ 150");
+
+  const expected: [SectorId, string][] = [
+    ["inferior-norte", "R$ 220"],
+    ["superior-norte", "R$ 140"],
+    ["inferior-sul", "R$ 220"],
+    ["superior-sul", "R$ 140"],
+    ["inferior-leste", "R$ 360"],
+    ["superior-leste", "R$ 240"],
+    ["inferior-oeste", "R$ 360"],
+    ["superior-oeste", "R$ 240"],
+  ];
+  it.each(expected)("%s costs %s", (id, price) => {
+    expect(formatPrice(getSector(id).price)).toBe(price);
   });
-  it("Setor Sul costs R$ 150", () => {
-    expect(formatPrice(getSector("sul").price)).toBe("R$ 150");
+});
+
+describe("rings", () => {
+  it("splits the sectors into Anel Inferior and Anel Superior, four each", () => {
+    expect(TIERS.map((t) => t.name)).toEqual(["Anel Inferior", "Anel Superior"]);
+    expect(sectorsOfTier("inferior")).toHaveLength(4);
+    expect(sectorsOfTier("superior")).toHaveLength(4);
   });
-  it("Setor Leste costs R$ 280", () => {
-    expect(formatPrice(getSector("leste").price)).toBe("R$ 280");
-  });
-  it("Camarote VIP costs R$ 550", () => {
-    expect(formatPrice(getSector("vip").price)).toBe("R$ 550");
+  it("labels the seat height by ring", () => {
+    expect(getSector("inferior-leste").heightLabel).toBe("Visão próxima ao gramado");
+    expect(getSector("superior-leste").heightLabel).toBe("Visão mais alta e panorâmica do campo");
   });
 });
