@@ -10,9 +10,6 @@ export type TierInfo = {
   short: string;
   /** Badge text describing how high the seat is. */
   heightLabel: string;
-  /** Street View camera tilt and zoom for this ring. */
-  pitch: number;
-  fov: number;
 };
 
 export type Sector = {
@@ -25,8 +22,6 @@ export type Sector = {
   short: string;
   price: number;
   heightLabel: string;
-  /** Street View camera: a point just outside the stadium, looking at it. */
-  view: { lat: number; lng: number; heading: number; pitch: number; fov: number };
 };
 
 export const TIERS: readonly TierInfo[] = [
@@ -35,25 +30,21 @@ export const TIERS: readonly TierInfo[] = [
     name: "Anel Inferior",
     short: "Inferior",
     heightLabel: "Visão próxima ao gramado",
-    pitch: 4,
-    fov: 80,
   },
   {
     id: "superior",
     name: "Anel Superior",
     short: "Superior",
     heightLabel: "Visão mais alta e panorâmica do campo",
-    pitch: 18,
-    fov: 100,
   },
 ];
 
-// Stadium centre from Google Places: -15.78356, -47.8992446
-const SIDES: readonly { id: Side; short: string; lat: number; lng: number; heading: number }[] = [
-  { id: "norte", short: "Norte", lat: -15.78166, lng: -47.89924, heading: 180 },
-  { id: "sul", short: "Sul", lat: -15.78546, lng: -47.89924, heading: 0 },
-  { id: "leste", short: "Leste", lat: -15.78356, lng: -47.89727, heading: 270 },
-  { id: "oeste", short: "Oeste", lat: -15.78356, lng: -47.90122, heading: 90 },
+// The 3D seat of each sector is derived from its ring and side in `stadium-geometry.ts`.
+const SIDES: readonly { id: Side; short: string }[] = [
+  { id: "norte", short: "Norte" },
+  { id: "sul", short: "Sul" },
+  { id: "leste", short: "Leste" },
+  { id: "oeste", short: "Oeste" },
 ];
 
 const PRICES: Record<Tier, Record<Side, number>> = {
@@ -71,7 +62,6 @@ export const SECTORS: readonly Sector[] = TIERS.flatMap((tier) =>
       short: side.short,
       price: PRICES[tier.id][side.id],
       heightLabel: tier.heightLabel,
-      view: { lat: side.lat, lng: side.lng, heading: side.heading, pitch: tier.pitch, fov: tier.fov },
     }),
   ),
 );
@@ -94,18 +84,4 @@ export function sectorsOfTier(tier: Tier): Sector[] {
 
 export function formatPrice(value: number): string {
   return `R$ ${value.toLocaleString("pt-BR")}`;
-}
-
-export function streetViewUrl(sector: Sector, key: string | undefined): string | null {
-  if (!key) return null;
-  const params = new URLSearchParams({
-    key,
-    location: `${sector.view.lat},${sector.view.lng}`,
-    heading: String(sector.view.heading),
-    pitch: String(sector.view.pitch),
-    fov: String(sector.view.fov),
-    language: "pt-BR",
-    region: "BR",
-  });
-  return `https://www.google.com/maps/embed/v1/streetview?${params.toString()}`;
 }

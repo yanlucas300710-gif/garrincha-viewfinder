@@ -30,6 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Sectors (ring, side, name, price, height label, Street View camera) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices and views.
+- Sectors (ring, side, name, price, height label) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices.
 - The selected sector is the `setor` search param on `/`; the active ring tab is derived from it, not separate state. Why: map, tabs and view can never disagree, and links are shareable.
-- Street View uses the Maps Embed API iframe with the managed browser key (`VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`). Why: no server calls needed for a view-only embed.
+- 3D stadium: all dimensions, ring shapes and each sector's camera seat live in `src/lib/stadium-geometry.ts` (pure TS, no three.js, unit-tested); `src/components/stadium3d/` only draws them. Why: seat positions stay testable and the model and camera cannot drift apart.
+- `Stadium3D` is loaded with `React.lazy` behind `<ClientOnly>` and renders with `frameloop="demand"`; camera state lives in refs and anything that moves the camera calls `invalidate()`. Why: three.js is browser-only, and a static view should not drain phone batteries.
+- The 3D wrapper sets `data-scene-ready` after the first frame and `data-seat="<sector id>"` when the camera arrives; browser checks wait on these.

@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { Suspense, lazy, useState } from "react";
 import { CheckCircle2, Info, Mountain, Rotate3d, Sprout } from "lucide-react";
 
 import { StadiumMap } from "@/components/StadiumMap";
@@ -16,13 +16,12 @@ import {
   formatPrice,
   getSector,
   isSectorId,
-  streetViewUrl,
   type SectorId,
 } from "@/lib/sectors";
 
-const TITLE = "Supercopa Rei — Ingressos | Arena BRB Mané Garrincha";
+const TITLE = "Supercopa Rei — Ingressos | Arena Elo Mané Garrincha";
 const DESCRIPTION =
-  "Compre seu ingresso para a Supercopa Rei na Arena BRB Mané Garrincha: escolha entre Anel Inferior e Superior e veja a vista 360° do setor.";
+  "Compre seu ingresso para a Supercopa Rei na Arena Elo Mané Garrincha: escolha entre Anel Inferior e Superior e veja a vista 3D do seu assento.";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { setor?: string } => {
@@ -42,16 +41,23 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
+// Three.js only runs in the browser: load the 3D stadium lazily, behind ClientOnly.
+const Stadium3D = lazy(() => import("@/components/Stadium3D"));
+
+function StadiumLoading() {
+  return (
+    <div className="flex h-[26rem] items-center justify-center px-6 text-center text-sm text-muted-foreground sm:h-[34rem]">
+      Carregando o estádio 3D…
+    </div>
+  );
+}
+
 function Index() {
   const { setor } = Route.useSearch();
   const navigate = Route.useNavigate();
   const selected: SectorId = isSectorId(setor) ? setor : DEFAULT_SECTOR;
   const [confirmed, setConfirmed] = useState(false);
   const sector = getSector(selected);
-  const viewUrl = streetViewUrl(
-    sector,
-    import.meta.env["VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY"] as string | undefined,
-  );
   const HeightIcon = sector.tier === "superior" ? Mountain : Sprout;
 
   const select = (id: SectorId) => {
@@ -63,7 +69,7 @@ function Index() {
       <header className="border-b border-primary/40 bg-background/80 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-md px-4 py-3">
           <p className="text-center font-display text-sm leading-tight font-bold tracking-[0.14em] text-primary uppercase">
-            Supercopa Rei <span aria-hidden="true">•</span> Arena BRB Mané Garrincha
+            Supercopa Rei <span aria-hidden="true">•</span> Arena Elo Mané Garrincha
           </p>
         </div>
         <div className="h-0.5 bg-(image:--gradient-gold)" aria-hidden="true" />
@@ -106,7 +112,7 @@ function Index() {
             </div>
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium">
               <Rotate3d className="size-3.5 text-primary" aria-hidden="true" />
-              360°
+              3D
             </span>
           </div>
 
@@ -119,28 +125,19 @@ function Index() {
           </p>
 
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-stadium)">
-            {viewUrl ? (
-              <iframe
-                key={sector.id}
-                title={`Vista 360° — ${sector.name}`}
-                src={viewUrl}
-                loading="lazy"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
-                className="block h-[28rem] w-full border-0 sm:h-[34rem]"
-              />
-            ) : (
-              <div className="flex h-[28rem] items-center justify-center px-6 text-center text-sm text-muted-foreground">
-                A vista 360° não está disponível no momento.
-              </div>
-            )}
+            <ClientOnly fallback={<StadiumLoading />}>
+              <Suspense fallback={<StadiumLoading />}>
+                <Stadium3D sector={sector} />
+              </Suspense>
+            </ClientOnly>
           </div>
 
           <p className="mt-3 flex gap-2 rounded-xl border border-border bg-card/60 p-3 text-sm text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>
-              O ângulo da vista muda conforme o setor que você tocar no mapa. Arraste a imagem para
-              olhar ao redor. Por enquanto, a imagem é uma vista externa do estádio.
+              A câmera desliza até o setor que você tocar no mapa. Arraste o dedo sobre o estádio
+              para olhar ao redor: os gols, o telão e a cobertura. É uma representação 3D
+              aproximada do estádio, com Anel Inferior, camarotes e Anel Superior.
             </span>
           </p>
         </section>
@@ -170,7 +167,7 @@ function Index() {
             <dt className="text-muted-foreground">Evento</dt>
             <dd className="text-right font-medium">Supercopa Rei</dd>
             <dt className="text-muted-foreground">Local</dt>
-            <dd className="text-right font-medium">Arena BRB Mané Garrincha</dd>
+            <dd className="text-right font-medium">Arena Elo Mané Garrincha</dd>
             <dt className="text-muted-foreground">Setor</dt>
             <dd className="text-right font-medium">{sector.name}</dd>
             <dt className="text-muted-foreground">Valor</dt>
