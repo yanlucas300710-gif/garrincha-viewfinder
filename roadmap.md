@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Cobertura elíptica contínua, camarotes nivelados, imprensa e acessos recortados
+- [x] Bandeirões ampliados Norte/Sul orientados ao Oeste, assentos detalhados e grama PBR
+- [x] Geometria, seleção, confirmação e renderização verificadas em computador/celular; recorte curvo da sombra no gramado não confirmado, fotorrealismo absoluto não alcançado
 - [x] Estádio 3D (Three.js / React Three Fiber) no lugar da vista do Google, com câmera por setor e arrastar para olhar
 - [x] Trocar o nome para "Arena Elo Mané Garrincha" em toda a página
 - [x] Estádio noturno com refletores, sombras, cadeiras individuais, corrimãos e faixas de LED

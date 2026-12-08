@@ -10,6 +10,13 @@ import {
   BOXES,
   RUNOFF,
   ringPoint,
+  ringAt,
+  roofOpening,
+  roofSurface,
+  PRESS,
+  ACCESS,
+  TIER_SHAPES,
+  accessCentres,
 } from "@/lib/stadium-geometry";
 import flamengoAsset from "@/assets/flamengo-escudo.png.asset.json";
 import palmeirasAsset from "@/assets/palmeiras-escudo.png.asset.json";
@@ -43,23 +50,9 @@ function box(w: number, h: number, d: number, p: V, yaw = 0) {
 export function roofMembrane() {
   const positions: number[] = [];
   const uvs: number[] = [];
-  const point = (i: number, j: number): V => {
-    const angle = (i / 192) * Math.PI * 2;
-    const s = j / 12;
-    const [x, z] = ringPoint(angle, ROOF.innerOffset);
-    const phi = Math.atan2(z, x);
-    const y =
-      ROOF.innerY +
-      (ROOF.outerY - ROOF.innerY) * s -
-      Math.sin(s * Math.PI) * (1.2 + 0.8 * Math.sin(((i % 4) / 4) * Math.PI));
-    return [
-      x + (Math.cos(phi) * ROOF.outerRadius - x) * s,
-      y,
-      z + (Math.sin(phi) * ROOF.outerRadius - z) * s,
-    ];
-  };
-  for (let i = 0; i < 192; i++)
-    for (let j = 0; j < 12; j++) {
+  const point = (i: number, j: number): V => roofSurface((i / 384) * Math.PI * 2, j / 16);
+  for (let i = 0; i < 384; i++)
+    for (let j = 0; j < 16; j++) {
       for (const [a, b] of [
         [i, j],
         [i + 1, j],
@@ -70,7 +63,7 @@ export function roofMembrane() {
       ]) {
         if (a === undefined || b === undefined) continue;
         positions.push(...point(a, b));
-        uvs.push(a / 3, b / 12);
+        uvs.push(a / 8, b / 16);
       }
     }
   const geometry = new THREE.BufferGeometry();
@@ -87,8 +80,8 @@ function architecture() {
   const mullions: THREE.BufferGeometry[] = [];
   for (let i = 0; i < STRUCTURE.trusses; i++) {
     const theta = (i / STRUCTURE.trusses) * Math.PI * 2;
-    const [x, z] = ringPoint(theta, ROOF.innerOffset);
-    const phi = Math.atan2(z, x);
+    const [x, z] = roofOpening(theta);
+    const phi = theta;
     const outer: V = [
       Math.cos(phi) * (ROOF.outerRadius - 3),
       ROOF.outerY - 0.4,
@@ -108,12 +101,13 @@ function architecture() {
   for (let i = 0; i < STRUCTURE.boxes; i++) {
     const theta = ((i + 0.5) / STRUCTURE.boxes) * Math.PI * 2;
     const [x, z] = ringPoint(theta, BOXES.d - STRUCTURE.boxDepth / 2);
-    const yaw = Math.atan2(x, z);
+    const tangent = ringAt(((i + 0.5) / STRUCTURE.boxes) * 192, BOXES.d);
+    const yaw = Math.atan2(-tangent.tz, tangent.tx);
     const y = (BOXES.glassBottom + BOXES.glassTop) / 2;
     const w = STRUCTURE.boxWidth;
     const h = BOXES.glassTop - BOXES.glassBottom;
     concrete.push(box(w, h + 0.6, STRUCTURE.boxDepth, [x, y, z], yaw));
-    const inward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const inward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const p = new THREE.Vector3(x, y, z).addScaledVector(inward, STRUCTURE.boxDepth / 2 + 0.025);
     glass.push(box(w - 0.5, h - 0.5, 0.055, [p.x, p.y, p.z], yaw));
     for (const offset of [-w / 2 + 0.25, 0, w / 2 - 0.25]) {
@@ -121,6 +115,15 @@ function architecture() {
       const pz = p.z - Math.sin(yaw) * offset;
       mullions.push(box(0.1, h - 0.4, 0.12, [px, y, pz], yaw));
     }
+  }
+  // Horizontal suspended west press gallery: front faces east towards the pitch.
+  concrete.push(box(PRESS.depth, 0.5, PRESS.length, [PRESS.x, PRESS.y - PRESS.height / 2, 0]),
+    box(PRESS.depth, 0.45, PRESS.length, [PRESS.x, PRESS.y + PRESS.height / 2, 0]),
+    box(0.35, PRESS.height, PRESS.length, [PRESS.x - PRESS.depth / 2, PRESS.y, 0]));
+  glass.push(box(0.08, PRESS.height - 0.45, PRESS.length, [PRESS.x + PRESS.depth / 2, PRESS.y, 0]));
+  for (let z = -PRESS.length / 2; z <= PRESS.length / 2; z += 4) {
+    mullions.push(box(0.15, PRESS.height, 0.12, [PRESS.x + PRESS.depth / 2, PRESS.y, z]));
+    ribs.push(bar([PRESS.x, PRESS.y + 2, z], [PRESS.x, ROOF.outerY - 2, z], 0.09));
   }
   return {
     ribs: combine(ribs),
@@ -136,7 +139,7 @@ export function ArchitectureDetails() {
   return (
     <group>
       <mesh geometry={geo.ribs} castShadow>
-        <meshStandardMaterial color={COLORS.steel} roughness={0.45} metalness={0.65} />
+        <meshStandardMaterial color={COLORS.white} roughness={0.38} metalness={0.3} />
       </mesh>
       <mesh geometry={geo.concrete} receiveShadow>
         <meshLambertMaterial color={COLORS.white} />
@@ -362,8 +365,8 @@ export function OpeningCeremony() {
   );
   return (
     <group>
-      {CEREMONY.flagX.map((x, i) => (
-        <mesh key={x} position={[x, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {CEREMONY.flagZ.map((z, i) => (
+        <mesh key={z} position={[0, 0.045, z]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} receiveShadow>
           <circleGeometry args={[CEREMONY.flagRadius, 64]} />
           <meshStandardMaterial map={flags[i] ?? null} roughness={1} side={THREE.DoubleSide} />
         </mesh>
@@ -374,7 +377,7 @@ export function OpeningCeremony() {
         />
         <meshStandardMaterial color={COLORS.gold} metalness={0.7} roughness={0.28} />
       </mesh>
-      <group position={[0, CEREMONY.pedestalHeight, 0]}>
+      <group position={[0, CEREMONY.pedestalHeight, 0]} rotation={[0, CEREMONY.facingYaw, 0]}>
         <mesh geometry={geo.silver} castShadow>
           <meshStandardMaterial
             color={COLORS.silver}
@@ -455,6 +458,44 @@ export function PerimeterBoards() {
       <meshBasicMaterial map={map} />
     </mesh>
   );
+}
+
+/** Recessed tunnel interiors and pale concrete lintels, batched by material. */
+export function AccessTunnels() {
+  const geo = useMemo(() => {
+    const dark: THREE.BufferGeometry[] = [];
+    const edges: THREE.BufferGeometry[] = [];
+    for (const tier of ["inferior", "superior"] as const) {
+      const shape = TIER_SHAPES[tier];
+      for (const vertex of accessCentres()) {
+        const d = shape.d0 + ACCESS.firstRow * shape.depth;
+        const p = ringAt(vertex, d);
+        const yaw = Math.atan2(-p.tz, p.tx);
+        const y = shape.y0 + ACCESS.firstRow * shape.rise;
+        const h = (ACCESS.lastRow - ACCESS.firstRow + 1) * shape.rise;
+        const width = Math.hypot(ringAt(vertex + ACCESS.halfSpan, d).x - ringAt(vertex - ACCESS.halfSpan, d).x,
+          ringAt(vertex + ACCESS.halfSpan, d).z - ringAt(vertex - ACCESS.halfSpan, d).z);
+        const depth = (ACCESS.lastRow - ACCESS.firstRow + 1) * shape.depth;
+        const inwardX = Math.sin(yaw), inwardZ = Math.cos(yaw);
+        const back: V = [p.x - inwardX * depth, y + h / 2, p.z - inwardZ * depth];
+        dark.push(box(width, h, 0.15, back, yaw));
+        edges.push(box(width + 0.45, 0.35, depth, [p.x - inwardX * depth / 2, y + h, p.z - inwardZ * depth / 2], yaw));
+        for (const side of [-1, 1]) edges.push(box(0.22, h, depth,
+          [p.x + p.tx * side * width / 2 - inwardX * depth / 2, y + h / 2, p.z + p.tz * side * width / 2 - inwardZ * depth / 2], yaw));
+      }
+    }
+    // Players' central west tunnel runs beneath the lower bowl, between the dugouts.
+    const x = ringPoint(Math.PI, 0)[0];
+    dark.push(box(0.1, 3.5, ACCESS.playerHalfWidth * 2, [x - 5, 1.7, 0]));
+    edges.push(box(6, 0.4, ACCESS.playerHalfWidth * 2 + 0.5, [x - 2, 3.5, 0]));
+    for (const z of [-ACCESS.playerHalfWidth, ACCESS.playerHalfWidth]) edges.push(box(6, 3.5, 0.3, [x - 2, 1.7, z]));
+    return { dark: combine(dark), edges: combine(edges) };
+  }, []);
+  useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  return <group>
+    <mesh geometry={geo.dark}><meshBasicMaterial color={COLORS.black} side={THREE.DoubleSide} /></mesh>
+    <mesh geometry={geo.edges} receiveShadow><meshStandardMaterial color={COLORS.concreteLight} roughness={0.85} side={THREE.DoubleSide} /></mesh>
+  </group>;
 }
 
 export function AfternoonClouds() {

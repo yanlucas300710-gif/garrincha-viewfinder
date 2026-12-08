@@ -24,15 +24,18 @@ export const DUGOUT = {
   technicalWidth: 2.6,
 } as const;
 export const CEREMONY = {
-  flagRadius: 3.5,
-  flagX: [-4.8, 4.8],
+  flagRadius: 15,
+  flagZ: [-18, 18],
+  facingYaw: -Math.PI / 2,
   pedestalHeight: 1.1,
   pedestalWidth: 1.1,
   trophyHeight: 2.2,
 } as const;
 /** Fixed artistic approximation of west/north-west sun at 16h (not an ephemeris). */
-export const AFTERNOON = { hour: 16, sun: [-150, 120, -90] } as const;
+export const AFTERNOON = { hour: 16, sun: [-150, 90, -90] } as const;
 export const STRUCTURE = { boxes: 64, boxWidth: 6.5, boxDepth: 3, trusses: 48 } as const;
+export const PRESS = { x: -91, y: 40, length: 44, height: 4, depth: 7 } as const;
+export const ACCESS = { firstRow: 8, lastRow: 12, halfSpan: 0.6, playerHalfWidth: 2.5, playerLastRow: 5 } as const;
 
 export type TierShape = {
   /** Distance of the first row from the bowl's inner edge. */
@@ -53,7 +56,22 @@ export const TIER_SHAPES: Record<Tier, TierShape> = {
 /** Middle ring (boxes) between the two seating rings. */
 export const BOXES = { d: 29.5, glassBottom: 13.8, glassTop: 17.2, slabTop: 18.2 } as const;
 
-export const ROOF = { innerOffset: -3, innerY: 43.5, outerRadius: 132, outerY: 51 } as const;
+export const ROOF = { innerOffset: -3, innerX: 48, innerZ: 66, innerY: 43.5, outerRadius: 132, outerY: 51 } as const;
+
+/** True ellipse, independent from the pitch-clearance shape of the seating bowl. */
+export function roofOpening(theta: number): [number, number] {
+  return [ROOF.innerX * Math.cos(theta), ROOF.innerZ * Math.sin(theta)];
+}
+
+/** Radial tensioned membrane panel, continuous at every seam. */
+export function roofSurface(theta: number, s: number): Vec3 {
+  const [x, z] = roofOpening(theta);
+  const panel = (theta / (Math.PI * 2)) * STRUCTURE.trusses;
+  const across = Math.sin((panel - Math.floor(panel)) * Math.PI);
+  return [x + (ROOF.outerRadius * Math.cos(theta) - x) * s,
+    ROOF.innerY + (ROOF.outerY - ROOF.innerY) * s - Math.sin(s * Math.PI) * (0.9 + across * 0.7),
+    z + (ROOF.outerRadius * Math.sin(theta) - z) * s];
+}
 
 /** Angle of each side around the bowl (0 = east, growing towards south). */
 export const SIDE_ANGLE: Record<Side, number> = {
@@ -137,6 +155,18 @@ export const SECTOR_HALF_SPAN = RING_SEGMENTS / 8;
 export const AISLES_PER_SIDE = 9;
 const AISLE_STEP = (SECTOR_HALF_SPAN * 2) / AISLES_PER_SIDE;
 
+export function accessOpening(tier: Tier, row: number, vertex: number): boolean {
+  const nearest = Math.round((vertex - SECTOR_HALF_SPAN) / (AISLE_STEP * 3));
+  const centre = SECTOR_HALF_SPAN + nearest * AISLE_STEP * 3;
+  const vomitory = row >= ACCESS.firstRow && row <= ACCESS.lastRow && Math.abs(vertex - centre) <= ACCESS.halfSpan;
+  const westDistance = Math.abs((((vertex - SIDE_VERTEX.oeste + RING_SEGMENTS / 2) % RING_SEGMENTS) + RING_SEGMENTS) % RING_SEGMENTS - RING_SEGMENTS / 2);
+  return vomitory || (tier === "inferior" && row <= ACCESS.playerLastRow && westDistance < 1.25);
+}
+
+export function accessCentres(): number[] {
+  return Array.from({ length: 12 }, (_, i) => SECTOR_HALF_SPAN + i * AISLE_STEP * 3);
+}
+
 export const SEAT = { pitch: 0.56, aisleWidth: 1.4, rowOffset: 0.62 } as const;
 
 /** Big screens hanging from the roof's inner ring behind each goal. */
@@ -213,6 +243,8 @@ export function sectorSeats(sector: Pick<Sector, "tier" | "side">): Float32Array
         const f = (s - cum[j - 1]!) / seg;
         const tx = (c[0] - a[0]) / seg;
         const tz = (c[1] - a[1]) / seg;
+        const vertex = (ts[j - 1] ?? t0) + ((ts[j] ?? t1) - (ts[j - 1] ?? t0)) * f;
+        if (accessOpening(sector.tier, r, vertex)) continue;
         out.push(a[0] + (c[0] - a[0]) * f, y, a[1] + (c[1] - a[1]) * f, Math.atan2(-tz, tx));
       }
     }
@@ -269,7 +301,7 @@ export function standHeight(x: number, z: number): number {
 
 /** True where the roof (not its opening over the pitch) is overhead. */
 export function underRoof(x: number, z: number): boolean {
-  return ringDistance(x, z) > ROOF.innerOffset;
+  return (x / ROOF.innerX) ** 2 + (z / ROOF.innerZ) ** 2 > 1;
 }
 
 // ---------------------------------------------------------------------------------------

@@ -42,3 +42,7 @@ use the editor.
 - The physical roof has a separate colour-disabled shadow caster independent of the aerial fade; daylight uses one fixed sun and a local PMREM environment. Why: hiding the roof for selection must not remove its static solar shadows or depend on an external HDR download.
 - Original marks are served from CDN asset pointers and composited into canvas textures; invalidate after image loads. Why: headers, flags and screens share real artwork without blocking the whole stadium while images load.
 - Pin Three.js and its types to the same tested stable minor; use PCF shadows with the R3F demand renderer. Why: the newer native-depth shadow pipeline did not produce visible solar shadows in the tested scene.
+
+- Keep the roof opening as its own analytic ellipse, separate from the rounded pitch-clearance bowl; membrane, ribs and lights use it. Why: a rectangular seating layout must never square off the skyline.
+- Cut access voids from both row meshes and seat instances with the same pure predicate; batch tunnel liners and the west press gallery. Why: painted dark rectangles are not tunnels and chairs must not obstruct entrances.
+- Turf uses hosted CC0 photographic color, normal and roughness maps with painted markings preserved; folding chairs share a contoured PBR shell. Why: real surface detail stays lightweight and consistent between sectors.

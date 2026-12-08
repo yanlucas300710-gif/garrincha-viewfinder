@@ -2,19 +2,22 @@
 import * as THREE from "three";
 
 import { PITCH } from "@/lib/stadium-geometry";
+import grassDiffuse from "@/assets/grass-diffuse.jpg.asset.json";
+import grassNormal from "@/assets/grass-normal.jpg.asset.json";
+import grassRoughness from "@/assets/grass-roughness.jpg.asset.json";
 import logoAsset from "@/assets/supercopa-rei-logo.jpg.asset.json";
 
 const TAU = Math.PI * 2;
 
 export const COLORS = {
-  seat: "#a81d27",
-  concrete: "#565a66",
-  concreteLight: "#8f939e",
-  white: "#d9dbe2",
+  seat: "#cf202e",
+  concrete: "#a5a7a4",
+  concreteLight: "#c8c9c3",
+  white: "#f2f1e9",
   glass: "#16283f",
   steel: "#c9d1dc",
-  grassA: "#2f8f33",
-  grassB: "#43ab3f",
+  grassA: "#397735",
+  grassB: "#508e43",
   surround: "#1d5a2b",
   line: "#f4f7f2",
   navy: "#050b1f",
@@ -55,47 +58,51 @@ export function canvasTexture(
 
 /** Lit box windows at night. */
 export function glassTexture() {
-  return canvasTexture(64, 64, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, 64);
-    g.addColorStop(0, "#3a3320");
-    g.addColorStop(1, "#141c2e");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = "#2a2f3a";
-    ctx.fillRect(0, 0, 5, 64);
-    ctx.fillStyle = "#ffe2a0";
-    ctx.fillRect(12, 6, 44, 6);
+  return canvasTexture(128, 128, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, COLORS.skyFill); g.addColorStop(0.45, COLORS.glass); g.addColorStop(1, COLORS.black);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = COLORS.steel; ctx.fillRect(0, 0, 4, 128);
+    ctx.fillRect(0, 124, 128, 4);
   });
 }
 
-export function roofTexture() {
-  return canvasTexture(128, 256, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, "#c9cbd6");
-    g.addColorStop(1, "#f4f4f8");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 256);
-    ctx.strokeStyle = "#6f7385";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(1.5, 0);
-    ctx.lineTo(1.5, 256);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#8b8fa0";
-    for (const y of [40, 96, 152, 208]) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(128, y);
-      ctx.stroke();
+export function microSurface(size = 256) {
+  const tx = canvasTexture(size, size, (ctx) => {
+    const pixels = ctx.createImageData(size, size);
+    let seed = 123;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (seed * 16807) % 2147483647;
+      const n = 120 + (seed % 24);
+      pixels.data.set([n, n, n, 255], i);
     }
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(128, 96);
-    ctx.moveTo(128, 96);
-    ctx.lineTo(0, 208);
-    ctx.stroke();
+    ctx.putImageData(pixels, 0, 0);
   });
+  tx.colorSpace = THREE.NoColorSpace;
+  return tx;
+}
+
+export function roofTexture() {
+  return canvasTexture(256, 512, (ctx) => {
+    ctx.fillStyle = COLORS.white; ctx.fillRect(0, 0, 256, 512);
+    ctx.strokeStyle = "rgba(100,105,100,0.07)";
+    for (let x = 0; x < 256; x += 4) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+    for (let y = 0; y < 512; y += 4) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(100,105,100,0.22)"; ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, 256, 512);
+  });
+}
+
+export function turfMaps(onLoaded: () => void) {
+  const loader = new THREE.TextureLoader();
+  const normal = loader.load(grassNormal.url, onLoaded);
+  const roughness = loader.load(grassRoughness.url, onLoaded);
+  for (const tx of [normal, roughness]) {
+    tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+    tx.repeat.set(FIELD.halfX / 2, FIELD.halfZ / 2);
+    tx.anisotropy = 8;
+  }
+  return { normal, roughness };
 }
 
 const LED_FONT = "900 44px 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif";
@@ -265,12 +272,12 @@ export function glowTexture() {
 }
 
 /** Whole floor inside the bowl: surround, mown stripes with grass grain, and the markings. */
-export const FIELD = { halfX: 46, halfZ: 64, pxPerM: 12 } as const;
+export const FIELD = { halfX: 46, halfZ: 64, pxPerM: 24 } as const;
 
-export function fieldTexture() {
+export function fieldTexture(onLoaded: () => void) {
   const w = FIELD.halfX * 2 * FIELD.pxPerM;
   const h = FIELD.halfZ * 2 * FIELD.pxPerM;
-  return canvasTexture(
+  const texture = canvasTexture(
     w,
     h,
     (ctx) => {
@@ -369,4 +376,26 @@ export function fieldTexture() {
     },
     false,
   );
+  const image = new Image(); image.crossOrigin = "anonymous";
+  image.onload = () => {
+    const canvas = texture.image as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    // Photograph tiles only the grass, preserving the white painted markings above it.
+    const markings = document.createElement("canvas"); markings.width = w; markings.height = h;
+    markings.getContext("2d")?.drawImage(canvas, 0, 0);
+    ctx.save(); ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = 0.6;
+    const tile = 4 * FIELD.pxPerM;
+    for (let x = 0; x < w; x += tile) for (let y = 0; y < h; y += tile) ctx.drawImage(image, x, y, tile, tile);
+    ctx.restore();
+    // Restore bright paint from the base texture without covering the photographic detail.
+    const paint = markings.getContext("2d");
+    if (paint) {
+      const pixels = paint.getImageData(0, 0, w, h);
+      for (let i = 0; i < pixels.data.length; i += 4) if ((pixels.data[i] ?? 0) < 210 || (pixels.data[i + 2] ?? 0) < 210) pixels.data[i + 3] = 0;
+      paint.putImageData(pixels, 0, 0); ctx.drawImage(markings, 0, 0);
+    }
+    texture.needsUpdate = true; onLoaded();
+  };
+  image.src = grassDiffuse.url;
+  return texture;
 }

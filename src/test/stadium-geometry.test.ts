@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { SECTORS, getSector } from "@/lib/sectors";
 import {
   BOWL,
+  PRESS,
+  ACCESS,
+  ROOF as ELLIPTIC_ROOF,
+  roofOpening,
+  roofSurface,
+  accessOpening,
+  accessCentres,
   PITCH,
   RUNOFF,
   DUGOUT,
@@ -96,13 +103,15 @@ describe("realism and pitch clearance", () => {
     expect(DUGOUT.height).toBe(2.5);
   });
 
-  it("places two circular flags side by side in the centre circle with room for the trophy", () => {
-    expect(CEREMONY.flagX).toEqual([-4.8, 4.8]);
-    expect(CEREMONY.flagRadius).toBe(3.5);
-    for (const x of CEREMONY.flagX) {
-      expect(Math.abs(x) + CEREMONY.flagRadius).toBeLessThan(9.15);
-      expect(Math.abs(x) - CEREMONY.flagRadius).toBeGreaterThan(CEREMONY.pedestalWidth / 2);
+  it("places 30-metre flags north and south facing west with the trophy between them", () => {
+    expect(CEREMONY.flagRadius).toBe(15);
+    expect(CEREMONY.flagZ).toEqual([-18, 18]);
+    expect(CEREMONY.facingYaw).toBe(-Math.PI / 2);
+    for (const z of CEREMONY.flagZ) {
+      expect(Math.abs(z) + CEREMONY.flagRadius).toBeLessThan(PITCH.halfLength);
+      expect(Math.abs(z) - CEREMONY.flagRadius).toBeGreaterThan(CEREMONY.pedestalWidth / 2);
     }
+    expect(CEREMONY.flagRadius * 2 / (PITCH.halfWidth * 2)).toBeGreaterThan(0.4);
   });
 
   it("uses a warm afternoon sun at 16h from the west for diagonal shadows", () => {
@@ -183,5 +192,35 @@ describe("aerial view and the dive into a seat", () => {
         }
       }
     }
+  });
+});
+
+
+describe("reference architecture", () => {
+  it("keeps every point of the opening on a continuous true ellipse", () => {
+    for (let i = 0; i <= 768; i++) {
+      const theta = i * Math.PI * 2 / 768;
+      const [x, z] = roofOpening(theta);
+      expect((x / ELLIPTIC_ROOF.innerX) ** 2 + (z / ELLIPTIC_ROOF.innerZ) ** 2).toBeCloseTo(1, 10);
+      const p = roofSurface(theta, 0);
+      expect(p).toEqual([x, ROOF.innerY, z]);
+    }
+    const first = roofSurface(0, 0.5), last = roofSurface(Math.PI * 2, 0.5);
+    first.forEach((v, i) => expect(v).toBeCloseTo(last[i] ?? 0, 8));
+  });
+  it("repeats symmetric access openings in both tiers but leaves row 14 intact", () => {
+    expect(accessCentres()).toHaveLength(12);
+    for (const tier of ["inferior", "superior"] as const) {
+      for (const t of accessCentres()) {
+        expect(accessOpening(tier, ACCESS.firstRow, t)).toBe(true);
+        expect(accessOpening(tier, 14, t)).toBe(false);
+      }
+    }
+    expect(accessOpening("inferior", 0, 96)).toBe(true);
+    expect(accessOpening("superior", 0, 96)).toBe(false);
+  });
+  it("suspends the press gallery on the west side below the roof", () => {
+    expect(PRESS.x).toBeLessThan(-PITCH.halfWidth);
+    expect(PRESS.y + PRESS.height / 2).toBeLessThan(ROOF.innerY);
   });
 });

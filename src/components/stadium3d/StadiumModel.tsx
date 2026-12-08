@@ -1,8 +1,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
+  AccessTunnels,
   AfternoonClouds,
   ArchitectureDetails,
   Dugouts,
@@ -21,6 +23,8 @@ import {
   SCREEN,
   SIDE_ANGLE,
   TIER_SHAPES,
+  roofOpening,
+  accessOpening,
   aerialBlend,
   aisleRails,
   ringLengths,
@@ -38,6 +42,8 @@ import {
   labelTexture,
   ledTexture,
   roofTexture,
+  microSurface,
+  turfMaps,
   screenTexture,
 } from "./textures";
 
@@ -50,7 +56,7 @@ const GLOW_OPACITY = 0.2;
 const GLOW_RATE = 9;
 const RAIL_HEIGHT = 0.95;
 /** Faint sky glow on the stands, as seen from a seat. */
-const SKY_LIGHT = 1.65;
+const SKY_LIGHT = 1.1;
 /** Extra neutral light in the aerial view only, so the sectors and their chairs read from above. */
 const AERIAL_LIGHT = 0.15;
 
@@ -69,6 +75,7 @@ type SweepOptions = {
   pointFn?: PointFn;
   /** Polygon vertices to cover; the whole ring by default. */
   range?: readonly [number, number];
+  tier?: "inferior" | "superior";
 };
 
 /** Sweeps profile edges around the stadium; one flat quad per edge and segment. */
@@ -99,7 +106,8 @@ function sweep(edges: readonly Edge[], options: SweepOptions = {}) {
     const t1 = ((i + 1) / SEGMENTS) * TAU;
     const u0 = uAt(i);
     const u1 = i + 1 === SEGMENTS && lengths ? uRepeat : uAt(i + 1);
-    for (const [a, b] of edges) {
+    for (const [edgeIndex, [a, b]] of edges.entries()) {
+      if (options.tier && accessOpening(options.tier, Math.floor(edgeIndex / 2), i + 0.5)) continue;
       const [ax0, az0] = pointFn(t0, a.d);
       const [bx0, bz0] = pointFn(t0, b.d);
       const [ax1, az1] = pointFn(t1, a.d);
@@ -113,8 +121,8 @@ function sweep(edges: readonly Edge[], options: SweepOptions = {}) {
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions.slice(0, p), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs.slice(0, q), 2));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -146,60 +154,36 @@ function flat(d0: number, y0: number, d1: number, y1: number): Edge {
 
 /** Roof surface: from the oval opening over the pitch out to the circular outer ring. */
 const roofPoint: PointFn = (theta, s) => {
-  const [ix, iz] = ringPoint(theta, ROOF.innerOffset);
-  const phi = Math.atan2(iz, ix);
-  const ox = ROOF.outerRadius * Math.cos(phi);
-  const oz = ROOF.outerRadius * Math.sin(phi);
-  return [ix + (ox - ix) * s, iz + (oz - iz) * s];
+  const [ix, iz] = roofOpening(theta);
+  return [ix + (ROOF.outerRadius * Math.cos(theta) - ix) * s,
+    iz + (ROOF.outerRadius * Math.sin(theta) - iz) * s];
 };
 
 const circlePoint: PointFn = (theta, r) => [r * Math.cos(theta), r * Math.sin(theta)];
 
-/** One stadium chair facing +z: seat pan and backrest, 10 triangles. */
+/** Contoured folding shell, lip and brackets, shared by all 50,000 seats. */
 function seatGeometry() {
-  const w = 0.23;
-  const quads: [number, number, number][][] = [
-    // Pan: top and front edge.
-    [
-      [-w, 0.42, 0.4],
-      [w, 0.42, 0.4],
-      [w, 0.42, -0.02],
-      [-w, 0.42, -0.02],
-    ],
-    [
-      [-w, 0.3, 0.4],
-      [w, 0.3, 0.4],
-      [w, 0.42, 0.4],
-      [-w, 0.42, 0.4],
-    ],
-    // Backrest: front, rear and top.
-    [
-      [-w, 0.42, -0.02],
-      [w, 0.42, -0.02],
-      [w, 0.88, -0.02],
-      [-w, 0.88, -0.02],
-    ],
-    [
-      [w, 0.12, -0.08],
-      [-w, 0.12, -0.08],
-      [-w, 0.88, -0.08],
-      [w, 0.88, -0.08],
-    ],
-    [
-      [-w, 0.88, -0.02],
-      [w, 0.88, -0.02],
-      [w, 0.88, -0.08],
-      [-w, 0.88, -0.08],
-    ],
-  ];
-  const positions: number[] = [];
-  for (const [a, b, c, d] of quads) {
-    positions.push(...a!, ...b!, ...c!, ...a!, ...c!, ...d!);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  const parts: THREE.BufferGeometry[] = [];
+  const shell = (back: boolean) => {
+    const vertices: number[] = [], uv: number[] = [];
+    const point = (i: number, j: number): [number, number, number] => {
+      const u = i / 3, v = j / 2, x = (u - 0.5) * 0.46;
+      return back ? [x * (1 - v * 0.08), 0.43 + v * 0.47, -0.065 - v * 0.08 + (1 - (2 * u - 1) ** 2) * 0.05]
+        : [x, 0.42 - Math.sin(u * Math.PI) * 0.025 + v * 0.015, 0.38 - v * 0.44];
+    };
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) for (const [a, b] of [[i,j],[i+1,j],[i+1,j+1],[i,j],[i+1,j+1],[i,j+1]]) {
+      if (a === undefined || b === undefined) continue;
+      vertices.push(...point(a,b)); uv.push(a / 3,b / 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+  };
+  parts.push(shell(true), shell(false),
+    new THREE.BoxGeometry(0.44, 0.045, 0.05).toNonIndexed().translate(0, 0.405, 0.36),
+    new THREE.BoxGeometry(0.055, 0.32, 0.12).toNonIndexed().translate(0, 0.2, -0.06));
+  const g = mergeGeometries(parts, false) ?? new THREE.BufferGeometry();
+  parts.forEach((p) => p.dispose()); return g;
 }
 
 /** All the chairs of one sector, one instance per chair. */
@@ -367,7 +351,7 @@ const placePillar = (i: number, m: THREE.Object3D) => {
 
 function lightPosition(i: number): [number, number, number] {
   const a = ((i + 0.5) / LIGHTS) * TAU;
-  const [x, z] = ringPoint(a, ROOF.innerOffset + 0.4);
+  const [x, z] = roofOpening(a);
   return [x, ROOF.innerY - 0.9, z];
 }
 
@@ -488,12 +472,14 @@ export function StadiumModel({
         glass: glassTexture(),
         roof: roofTexture(),
         screen: screenTexture(invalidate),
-        field: fieldTexture(),
+        field: fieldTexture(invalidate),
+        ...turfMaps(invalidate),
+        micro: microSurface(),
       },
       geometries: {
         seat: seatGeometry(),
-        lower: sweep(tierEdges(lower)),
-        upper: sweep(tierEdges(upper)),
+        lower: sweep(tierEdges(lower), { tier: "inferior" }),
+        upper: sweep(tierEdges(upper), { tier: "superior" }),
         // Middle ring: walkway, slab and the wall behind the upper ring.
         boxesConcrete: sweep([
           flat(lowerBack.d, lowerBack.y, BOXES.d, lowerBack.y),
@@ -527,11 +513,11 @@ export function StadiumModel({
 
   const materials = useMemo(
     () => ({
-      seat: new THREE.MeshLambertMaterial({ color: COLORS.seat }),
+      seat: new THREE.MeshPhysicalMaterial({ color: COLORS.seat, roughness: 0.32, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, bumpMap: assets.textures.micro, bumpScale: 0.003, side: THREE.DoubleSide }),
       roof: new THREE.MeshStandardMaterial({
         map: assets.textures.roof,
         color: COLORS.white,
-        roughness: 0.8,
+        roughness: 0.65,
         metalness: 0.05,
         side: THREE.DoubleSide,
         transparent: true,
@@ -638,9 +624,9 @@ export function StadiumModel({
     const high = aerialBlend(state.camera.position.y);
 
     // The roof fades away from above, so the aerial view shows the stands under it.
-    materials.roof.opacity = 1 - high;
+    materials.roof.opacity = 1 - high * 0.92;
     materials.roof.depthWrite = high < 0.02;
-    if (roofMesh.current) roofMesh.current.visible = high < 0.98;
+    if (roofMesh.current) roofMesh.current.visible = true;
     if (labelGroup.current) labelGroup.current.visible = high > 0.02;
     for (const m of materials.labels) m.opacity = high;
     if (aerialLight.current) aerialLight.current.intensity = AERIAL_LIGHT * high;
@@ -679,7 +665,7 @@ export function StadiumModel({
         shadow-camera-near={1}
         shadow-camera-far={500}
         shadow-bias={-0.0002}
-        shadow-normalBias={0.2}
+        shadow-normalBias={0.06}
       />
       <AfternoonClouds />
 
@@ -690,7 +676,7 @@ export function StadiumModel({
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[FIELD.halfX * 2, FIELD.halfZ * 2]} />
-        <meshStandardMaterial map={tx.field} roughness={0.92} metalness={0} />
+        <meshStandardMaterial map={tx.field} normalMap={tx.normal} normalScale={new THREE.Vector2(0.28, 0.28)} roughnessMap={tx.roughness} roughness={0.95} metalness={0} />
       </mesh>
       <Goal z={-PITCH.halfLength} />
       <Goal z={PITCH.halfLength} />
@@ -698,13 +684,14 @@ export function StadiumModel({
       <PerimeterBoards />
       <Dugouts />
       <OpeningCeremony />
+      <AccessTunnels />
 
       {/* Stepped concrete of the two rings and the chairs standing on it */}
       <mesh geometry={geo.lower} receiveShadow>
-        <meshLambertMaterial color={COLORS.concrete} side={both} />
+        <meshStandardMaterial color={COLORS.concrete} bumpMap={tx.micro} bumpScale={0.025} roughness={0.88} side={both} />
       </mesh>
       <mesh geometry={geo.upper} receiveShadow>
-        <meshLambertMaterial color={COLORS.concrete} side={both} />
+        <meshStandardMaterial color={COLORS.concrete} bumpMap={tx.micro} bumpScale={0.025} roughness={0.88} side={both} />
       </mesh>
       {assets.sectors.map((s) => (
         <Seats key={s.sector.id} sector={s.sector} geometry={geo.seat} material={materials.seat} />
@@ -729,7 +716,7 @@ export function StadiumModel({
         <meshLambertMaterial color={COLORS.concreteLight} side={both} />
       </mesh>
       <mesh geometry={geo.boxesGlass}>
-        <meshBasicMaterial map={tx.glass} side={both} />
+        <meshStandardMaterial map={tx.glass} metalness={0.45} roughness={0.12} side={both} />
       </mesh>
 
       {/* LED ribbons between the rings, text running */}
@@ -749,7 +736,7 @@ export function StadiumModel({
       </mesh>
       {/* Invisible to the colour pass; always casts the physical roof shadow. */}
       <mesh geometry={geo.roof} castShadow renderOrder={100}>
-        <meshBasicMaterial colorWrite={false} depthWrite transparent opacity={0} side={both} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} side={both} />
         <meshDepthMaterial
           attach="customDepthMaterial"
           depthWrite
@@ -765,7 +752,7 @@ export function StadiumModel({
         castShadow
       />
       <mesh geometry={geo.innerRing}>
-        <meshLambertMaterial color="#7d8696" side={both} />
+        <meshStandardMaterial color={COLORS.white} metalness={0.35} roughness={0.45} side={both} />
       </mesh>
       <Instances count={LIGHTS} place={placeLight}>
         <boxGeometry args={[2.4, 0.7, 0.5]} />
