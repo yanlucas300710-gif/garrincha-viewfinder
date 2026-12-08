@@ -7,8 +7,32 @@ export type Vec3 = readonly [x: number, y: number, z: number];
 /** Pitch half sizes: 68 m wide (x, west-east) by 105 m long (z, north-south). North is -z. */
 export const PITCH = { halfWidth: 34, halfLength: 52.5 } as const;
 
-/** Inner edge of the lower ring: a superellipse around the pitch. */
-export const BOWL = { a: 45, b: 63.5, exponent: 2.5 } as const;
+/** Rounded rectangle offset from the whole pitch, not an ellipse cutting its corners.
+ * Straight boundaries leave 5 m; the rounded corners leave 5–5.42 m. */
+export const BOWL = { a: 39, b: 57.5, cornerRadius: 4 } as const;
+export const RUNOFF = { margin: 5, boardOffset: 0.6, boardHeight: 0.85 } as const;
+
+/** West touchline: two low shelters, with a clear gap at halfway. */
+export const DUGOUT = {
+  x: -36.6,
+  centresZ: [-12, 12],
+  length: 16,
+  depth: 2.4,
+  height: 2.5,
+  seats: 18,
+  seatSpacing: 0.78,
+  technicalWidth: 2.6,
+} as const;
+export const CEREMONY = {
+  flagRadius: 3.5,
+  flagX: [-4.8, 4.8],
+  pedestalHeight: 1.1,
+  pedestalWidth: 1.1,
+  trophyHeight: 2.2,
+} as const;
+/** Fixed artistic approximation of west/north-west sun at 16h (not an ephemeris). */
+export const AFTERNOON = { hour: 16, sun: [-150, 120, -90] } as const;
+export const STRUCTURE = { boxes: 64, boxWidth: 6.5, boxDepth: 3, trusses: 48 } as const;
 
 export type TierShape = {
   /** Distance of the first row from the bowl's inner edge. */
@@ -44,14 +68,22 @@ export const SEAT_ROW = 14;
 export const EYE_HEIGHT = 1.15;
 export const PITCH_CENTRE: Vec3 = [0, 0, 0];
 
-function spow(value: number, exponent: number): number {
-  return Math.sign(value) * Math.abs(value) ** exponent;
-}
-
 /** Ground point at angle theta, d metres outside the bowl's inner edge. */
 export function ringPoint(theta: number, d: number): [x: number, z: number] {
-  const e = 2 / BOWL.exponent;
-  return [(BOWL.a + d) * spow(Math.cos(theta), e), (BOWL.b + d) * spow(Math.sin(theta), e)];
+  const cx = Math.cos(theta);
+  const cz = Math.sin(theta);
+  const ax = Math.abs(cx);
+  const az = Math.abs(cz);
+  const a = BOWL.a + d;
+  const b = BOWL.b + d;
+  const r = Math.max(0.05, BOWL.cornerRadius + d);
+  let distance = Math.min(a / Math.max(ax, 1e-12), b / Math.max(az, 1e-12));
+  if (distance * ax > a - r && distance * az > b - r) {
+    const dot = ax * (a - r) + az * (b - r);
+    const c = (a - r) ** 2 + (b - r) ** 2 - r ** 2;
+    distance = dot + Math.sqrt(Math.max(0, dot * dot - c));
+  }
+  return [distance * cx, distance * cz];
 }
 
 export function tierBack(tier: Tier): { d: number; y: number } {
@@ -108,7 +140,7 @@ const AISLE_STEP = (SECTOR_HALF_SPAN * 2) / AISLES_PER_SIDE;
 export const SEAT = { pitch: 0.56, aisleWidth: 1.4, rowOffset: 0.62 } as const;
 
 /** Big screens hanging from the roof's inner ring behind each goal. */
-export const SCREEN = { z: BOWL.b - 1, y: 38.6, width: 21, height: 8.6 } as const;
+export const SCREEN = { x: 24, z: BOWL.b + 20, y: 38.6, width: 21, height: 8.6 } as const;
 
 export function ringVertex(i: number, d: number): [x: number, z: number] {
   return ringPoint((i / RING_SEGMENTS) * TAU, d);
@@ -214,18 +246,11 @@ export function aisleRails(tier: Tier): Float32Array {
 
 /** How far outside the bowl's inner edge a ground point is (negative: over the pitch). */
 export function ringDistance(x: number, z: number): number {
-  const f = (d: number) =>
-    (Math.abs(x) / (BOWL.a + d)) ** BOWL.exponent +
-    (Math.abs(z) / (BOWL.b + d)) ** BOWL.exponent -
-    1;
-  let lo = -BOWL.a + 0.01;
-  let hi = 400;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (f(mid) > 0) lo = mid;
-    else hi = mid;
-  }
-  return (lo + hi) / 2;
+  const qx = Math.abs(x) - (BOWL.a - BOWL.cornerRadius);
+  const qz = Math.abs(z) - (BOWL.b - BOWL.cornerRadius);
+  return (
+    Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - BOWL.cornerRadius
+  );
 }
 
 /** Height of the stands' floor at a ground point (0 over the pitch). */

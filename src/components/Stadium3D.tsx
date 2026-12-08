@@ -4,6 +4,7 @@ import { LocateFixed } from "lucide-react";
 import * as THREE from "three";
 
 import { StadiumModel, type SceneApi } from "@/components/stadium3d/StadiumModel";
+import { Button } from "@/components/ui/button";
 import { COLORS } from "@/components/stadium3d/textures";
 import type { Sector, SectorId } from "@/lib/sectors";
 import {
@@ -296,7 +297,7 @@ export default function Stadium3D({
   if (sector && seatRef.current?.id !== sector.id) {
     seatRef.current = { id: sector.id, seat: seatPosition(sector) };
   }
-  const seat = sector ? seatRef.current!.seat : null;
+  const seat = sector ? (seatRef.current?.seat ?? null) : null;
 
   const callbacks = useRef({
     onReady: () => {
@@ -406,7 +407,7 @@ export default function Stadium3D({
       <SceneBoundary>
         <Canvas
           frameloop="demand"
-          shadows
+          shadows={{ type: THREE.PCFShadowMap }}
           dpr={[1, 1.5]}
           gl={{ antialias: true, powerPreference: "high-performance" }}
           camera={{ fov: SEAT_FOV, near: 0.3, far: 1600 }}
@@ -424,7 +425,8 @@ export default function Stadium3D({
         </Canvas>
       </SceneBoundary>
       {!aerial && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           onClick={() => {
             look.current.recentre = true;
@@ -434,7 +436,7 @@ export default function Stadium3D({
         >
           <LocateFixed className="size-4 text-primary" aria-hidden="true" />
           Olhar para o campo
-        </button>
+        </Button>
       )}
     </div>
   );

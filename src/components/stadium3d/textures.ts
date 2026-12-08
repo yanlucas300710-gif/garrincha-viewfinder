@@ -2,6 +2,7 @@
 import * as THREE from "three";
 
 import { PITCH } from "@/lib/stadium-geometry";
+import logoAsset from "@/assets/supercopa-rei-logo.jpg.asset.json";
 
 const TAU = Math.PI * 2;
 
@@ -18,7 +19,17 @@ export const COLORS = {
   line: "#f4f7f2",
   navy: "#050b1f",
   gold: "#ffcf3a",
-  sky: "#040813",
+  sky: "#8ac8ee",
+  cloud: "#ffffff",
+  sunlight: "#fff1d5",
+  skyFill: "#c8e6ff",
+  groundFill: "#8a927a",
+  silver: "#e4e8ee",
+  black: "#16181c",
+  red: "#ba1e25",
+  palmeiras: "#006437",
+  yellow: "#fbd631",
+  plaza: "#8a8d88",
 } as const;
 
 export function canvasTexture(
@@ -134,30 +145,80 @@ export function ledTexture(message: string): { texture: THREE.Texture; aspect: n
   return { texture, aspect: width / LED_HEIGHT };
 }
 
-export function screenTexture() {
-  return canvasTexture(
+export function screenTexture(onLoaded: () => void) {
+  const texture = canvasTexture(
+    1024,
     512,
-    256,
     (ctx) => {
-      const g = ctx.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, "#13295f");
-      g.addColorStop(1, "#0b1a3f");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.strokeStyle = COLORS.gold;
-      ctx.lineWidth = 6;
-      ctx.strokeRect(10, 10, 492, 236);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 62px sans-serif";
-      ctx.fillText("SUPERCOPA", 256, 100);
-      ctx.fillStyle = COLORS.gold;
-      ctx.font = "bold 78px sans-serif";
-      ctx.fillText("REI", 256, 178);
+      ctx.fillStyle = COLORS.black;
+      ctx.fillRect(0, 0, 1024, 512);
     },
     false,
   );
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    const canvas = texture.image as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = COLORS.black;
+    ctx.fillRect(0, 0, 1024, 512);
+    const height = 480;
+    const width = (height * image.width) / image.height;
+    ctx.drawImage(image, (1024 - width) / 2, 16, width, height);
+    texture.needsUpdate = true;
+    onLoaded();
+  };
+  image.src = logoAsset.url;
+  return texture;
+}
+
+/** Original club artwork on a circular cloth, never a hand-drawn substitute crest. */
+export function flagTexture(url: string, club: "flamengo" | "palmeiras", onLoaded: () => void) {
+  const texture = canvasTexture(
+    512,
+    512,
+    (ctx) => {
+      ctx.fillStyle = club === "flamengo" ? COLORS.red : COLORS.palmeiras;
+      ctx.fillRect(0, 0, 512, 512);
+    },
+    false,
+  );
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    const canvas = texture.image as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (club === "flamengo") {
+      for (let y = 0; y < 512; y += 64) {
+        ctx.fillStyle = y % 128 === 0 ? COLORS.red : COLORS.black;
+        ctx.fillRect(0, y, 512, 64);
+      }
+      ctx.fillStyle = COLORS.white;
+      ctx.beginPath();
+      ctx.arc(256, 256, 202, 0, TAU);
+      ctx.fill();
+    }
+    ctx.drawImage(image, 72, 72, 368, 368);
+    ctx.strokeStyle = COLORS.white;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(256, 256, 250, 0, TAU);
+    ctx.stroke();
+    // Soft stitched folds, kept subtle so the original crest remains readable.
+    for (let i = 0; i < 32; i++) {
+      const x = i * 16;
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fillRect(x, 0, 2, 512);
+      ctx.fillStyle = "rgba(0,0,0,0.045)";
+      ctx.fillRect(x + 8, 0, 2, 512);
+    }
+    texture.needsUpdate = true;
+    onLoaded();
+  };
+  image.src = url;
+  return texture;
 }
 
 /** Label lying on a sector in the aerial view. */
@@ -218,7 +279,7 @@ export function fieldTexture() {
       ctx.fillRect(0, 0, w, h);
       const hw = PITCH.halfWidth * s;
       const hl = PITCH.halfLength * s;
-      const margin = 3 * s;
+      const margin = 0;
       const x0 = w / 2 - hw - margin;
       const y0 = h / 2 - hl - margin;
       const gw = 2 * (hw + margin);

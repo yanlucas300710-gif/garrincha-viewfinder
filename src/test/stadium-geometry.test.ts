@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { SECTORS, getSector } from "@/lib/sectors";
 import {
   BOWL,
+  PITCH,
+  RUNOFF,
+  DUGOUT,
+  CEREMONY,
+  AFTERNOON,
   PITCH_CENTRE,
   ROOF,
   SCREEN,
@@ -16,6 +21,7 @@ import {
   standHeight,
   tierBack,
   underRoof,
+  ringPoint,
 } from "@/lib/stadium-geometry";
 
 describe("3D camera seat of each sector", () => {
@@ -65,6 +71,45 @@ describe("3D camera seat of each sector", () => {
     const east = lookAngles(seatPosition(getSector("inferior-leste")), PITCH_CENTRE);
     expect(east.yaw).toBeCloseTo(Math.PI / 2);
     expect(east.pitch).toBeLessThan(0);
+  });
+});
+
+describe("realism and pitch clearance", () => {
+  it("leaves 4 to 6 metres from every inner wall point to the pitch including corners", () => {
+    for (let i = 0; i < 768; i++) {
+      const [x, z] = ringPoint((i * Math.PI * 2) / 768, 0);
+      const clearance = Math.hypot(
+        Math.max(Math.abs(x) - PITCH.halfWidth, 0),
+        Math.max(Math.abs(z) - PITCH.halfLength, 0),
+      );
+      expect(clearance).toBeGreaterThanOrEqual(4);
+      expect(clearance).toBeLessThanOrEqual(6);
+    }
+    expect(RUNOFF.margin).toBe(5);
+  });
+
+  it("keeps both 16-metre dugouts outside the west touchline on opposite sides of halfway", () => {
+    expect(DUGOUT.centresZ).toEqual([-12, 12]);
+    expect(DUGOUT.x + DUGOUT.depth / 2).toBeLessThan(-34);
+    expect(DUGOUT.x - DUGOUT.depth / 2).toBeGreaterThan(-BOWL.a);
+    expect(Math.abs(DUGOUT.centresZ[0]) - DUGOUT.length / 2).toBeGreaterThan(0);
+    expect(DUGOUT.height).toBe(2.5);
+  });
+
+  it("places two circular flags side by side in the centre circle with room for the trophy", () => {
+    expect(CEREMONY.flagX).toEqual([-4.8, 4.8]);
+    expect(CEREMONY.flagRadius).toBe(3.5);
+    for (const x of CEREMONY.flagX) {
+      expect(Math.abs(x) + CEREMONY.flagRadius).toBeLessThan(9.15);
+      expect(Math.abs(x) - CEREMONY.flagRadius).toBeGreaterThan(CEREMONY.pedestalWidth / 2);
+    }
+  });
+
+  it("uses a warm afternoon sun at 16h from the west for diagonal shadows", () => {
+    expect(AFTERNOON.hour).toBe(16);
+    expect(AFTERNOON.sun[0]).toBeLessThan(0);
+    expect(AFTERNOON.sun[1]).toBeGreaterThan(0);
+    expect(AFTERNOON.sun[2]).toBeLessThan(0);
   });
 });
 

@@ -10,6 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import logoAsset from "@/assets/supercopa-rei-logo.jpg.asset.json";
 import { SECTORS, formatPrice, getSector, isSectorId, type SectorId } from "@/lib/sectors";
 
 const TITLE = "Supercopa Rei — Ingressos | Arena Elo Mané Garrincha";
@@ -79,8 +81,15 @@ function Index() {
         </ClientOnly>
       </main>
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-linear-to-b from-background/90 via-background/50 to-transparent px-4 pt-3 pb-8">
-        <h1 className="text-center font-display text-sm leading-tight font-bold tracking-[0.14em] text-primary uppercase">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-3 bg-linear-to-b from-background/90 via-background/50 to-transparent px-4 pt-2 pb-6">
+        <img
+          src={logoAsset.url}
+          alt="Símbolo dourado da Supercopa Rei"
+          width={72}
+          height={50}
+          className="h-12 w-[4.5rem] shrink-0 object-contain"
+        />
+        <h1 className="max-w-72 text-left font-display text-sm leading-tight font-bold tracking-normal text-primary uppercase">
           Supercopa Rei <span aria-hidden="true">•</span> Arena Elo Mané Garrincha
         </h1>
       </header>
@@ -93,28 +102,30 @@ function Index() {
         <ul className="grid grid-cols-2 gap-1">
           {SECTORS.map((s) => (
             <li key={s.id}>
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 aria-pressed={s.id === sector?.id}
                 onClick={() => select(s.id)}
                 className="w-full rounded-lg px-3 py-2 text-left text-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring"
               >
                 {s.name} · {formatPrice(s.price)}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
       </nav>
 
       {sector && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           onClick={() => select(null)}
           className="absolute top-16 left-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-2 text-xs font-semibold text-foreground outline-hidden backdrop-blur-sm focus-visible:ring-3 focus-visible:ring-ring"
         >
           <Plane className="size-4 text-primary" aria-hidden="true" />
           Visão aérea
-        </button>
+        </Button>
       )}
 
       <section
@@ -151,13 +162,14 @@ function Index() {
                 </span>
               </p>
             </div>
-            <button
+            <Button
+              variant="ghost"
               type="button"
               onClick={() => setConfirmed(true)}
-              className="mt-3.5 w-full rounded-2xl bg-success px-5 py-3.5 font-display text-lg font-bold tracking-wide text-success-foreground uppercase shadow-(--shadow-cta) transition-transform outline-hidden hover:brightness-110 focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.98]"
+              className="mt-3.5 h-auto w-full whitespace-normal rounded-2xl bg-success px-5 py-3.5 font-display text-lg font-bold tracking-wide text-success-foreground uppercase shadow-(--shadow-cta) transition-transform outline-hidden hover:brightness-110 focus-visible:ring-3 focus-visible:ring-ring active:scale-[0.98]"
             >
               Garantir Ingresso neste Setor
-            </button>
+            </Button>
           </>
         ) : (
           <div
@@ -222,13 +234,14 @@ function Index() {
             Nenhuma cobrança foi feita. O pagamento ainda não está disponível.
           </p>
           <DialogFooter>
-            <button
+            <Button
+              variant="ghost"
               type="button"
               onClick={() => setConfirmed(false)}
               className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground outline-hidden focus-visible:ring-3 focus-visible:ring-ring"
             >
               Fechar
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

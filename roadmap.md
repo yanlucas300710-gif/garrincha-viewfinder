@@ -4,3 +4,9 @@
 - [x] Estádio noturno com refletores, sombras, cadeiras individuais, corrimãos e faixas de LED
 - [x] Visão aérea inicial com setores que brilham e mergulho da câmera até o assento
 - [x] Tela cheia com card flutuante (setor, preço e botão de compra)
+- [x] Corrigir recuo de 4–6 m ao redor de todas as linhas do campo e placas de LED
+- [x] Tarde às 16h com céu, nuvens e luz solar; sombra na arquibancada verificada, recorte diagonal no gramado não confirmado
+- [x] Dois bancos cobertos no Oeste e placa técnica central
+- [x] Bandeirões Flamengo/Palmeiras e taça com coroa sobre pedestal
+- [x] Logo enviada no cabeçalho/telões, camarotes salientes e treliças da cobertura (aproximação por fotos, sem levantamento técnico)
+- [x] Verificar medidas, navegação e visual em computador/celular

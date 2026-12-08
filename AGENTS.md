@@ -37,3 +37,8 @@ use the editor.
 - `Stadium3D` is loaded with `React.lazy` behind `<ClientOnly>` and renders with `frameloop="demand"`; camera state lives in refs, anything that moves calls `invalidate()`, and `Ticker` invalidates at a capped rate for the LED ribbons (off with reduced motion). Why: three.js is browser-only, and an idle view should not run at full frame rate.
 - Sector picking in the aerial view is done by `Stadium3D`'s own pointer handlers through `SceneApi.pick` (raycast on the sector glow meshes), not R3F events. Why: the wrapper captures the pointer for look-around drags.
 - The 3D wrapper sets `data-scene-ready` after the first frame, `data-seat="<sector id>"` (or `aerea`) when the camera arrives and `data-hover` with the lit sector; browser checks wait on these.
+
+- Stadium additions are batched into static meshes by material in `StadiumDetails.tsx`; dimensional placement stays in the pure geometry module. Why: detailed shelters, trophy and trusses must not add hundreds of draw calls.
+- The physical roof has a separate colour-disabled shadow caster independent of the aerial fade; daylight uses one fixed sun and a local PMREM environment. Why: hiding the roof for selection must not remove its static solar shadows or depend on an external HDR download.
+- Original marks are served from CDN asset pointers and composited into canvas textures; invalidate after image loads. Why: headers, flags and screens share real artwork without blocking the whole stadium while images load.
+- Pin Three.js and its types to the same tested stable minor; use PCF shadows with the R3F demand renderer. Why: the newer native-depth shadow pipeline did not produce visible solar shadows in the tested scene.

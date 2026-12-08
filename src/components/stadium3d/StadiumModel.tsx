@@ -1,10 +1,19 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import {
+  AfternoonClouds,
+  ArchitectureDetails,
+  Dugouts,
+  OpeningCeremony,
+  PerimeterBoards,
+  roofMembrane,
+} from "./StadiumDetails";
 
 import { SECTORS, formatPrice, ledMessages, type Sector, type SectorId } from "@/lib/sectors";
 import {
-  BOWL,
+  AFTERNOON,
   BOXES,
   PITCH,
   RING_SEGMENTS,
@@ -26,7 +35,6 @@ import {
   FIELD,
   fieldTexture,
   glassTexture,
-  glowTexture,
   labelTexture,
   ledTexture,
   roofTexture,
@@ -36,15 +44,15 @@ import {
 const SEGMENTS = RING_SEGMENTS;
 const TAU = Math.PI * 2;
 
-// Look of the night scene.
+// Daylight scene; LED messages and sector picking stay independent of lighting.
 const LED_METRES_PER_SECOND = 5;
 const GLOW_OPACITY = 0.2;
 const GLOW_RATE = 9;
 const RAIL_HEIGHT = 0.95;
 /** Faint sky glow on the stands, as seen from a seat. */
-const SKY_LIGHT = 0.5;
+const SKY_LIGHT = 1.65;
 /** Extra neutral light in the aerial view only, so the sectors and their chairs read from above. */
-const AERIAL_LIGHT = 1.7;
+const AERIAL_LIGHT = 0.15;
 
 export type SceneApi = {
   /** Sector under a point of the canvas (x, y in -1..1), or null. */
@@ -226,7 +234,7 @@ function Seats({
     mesh.computeBoundingSphere();
     mesh.computeBoundingBox();
   }, [seats, count]);
-  return <instancedMesh ref={ref} args={[geometry, material, count]} />;
+  return <instancedMesh ref={ref} args={[geometry, material, count]} receiveShadow />;
 }
 
 function Instances({
@@ -326,9 +334,15 @@ function Goal({ z }: { z: number }) {
 }
 
 /** A big screen hanging from the roof's inner ring behind each goal, showing on both faces. */
-function Screen({ z, map }: { z: number; map: THREE.Texture }) {
+function Screen({ x, z, map }: { x: number; z: number; map: THREE.Texture }) {
   return (
-    <group position={[0, SCREEN.y, z]}>
+    <group position={[x, SCREEN.y, z]}>
+      {[-SCREEN.width / 3, SCREEN.width / 3].map((dx) => (
+        <mesh key={dx} position={[dx, 4.9, 0]}>
+          <boxGeometry args={[0.14, 3, 0.14]} />
+          <meshStandardMaterial color={COLORS.steel} metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
       <mesh>
         <boxGeometry args={[SCREEN.width, SCREEN.height, 1]} />
         <meshLambertMaterial color="#1a1d24" />
@@ -340,64 +354,6 @@ function Screen({ z, map }: { z: number; map: THREE.Texture }) {
         </mesh>
       ))}
     </group>
-  );
-}
-
-// Two teams lined up 4-4-2, so the floodlights have something to cast shadows from.
-const LINEUP: readonly [number, number][] = [
-  [0, 49],
-  [-23, 36],
-  [-8, 38],
-  [8, 38],
-  [23, 36],
-  [-25, 21],
-  [-8, 23],
-  [8, 23],
-  [25, 21],
-  [-7, 7],
-  [9, 11],
-];
-const PLAYER_PARTS = { legs: 0.42, shirt: 1.12, head: 1.66 } as const;
-const placePlayer =
-  (dir: number, part: keyof typeof PLAYER_PARTS) => (i: number, m: THREE.Object3D) => {
-    const [x, z] = LINEUP[i]!;
-    m.position.set(dir * x, PLAYER_PARTS[part], dir * z);
-  };
-
-function Team({
-  dir,
-  shirt,
-  shorts,
-  skin,
-}: {
-  dir: number;
-  shirt: string;
-  shorts: string;
-  skin: string;
-}) {
-  const place = useMemo(
-    () => ({
-      legs: placePlayer(dir, "legs"),
-      shirt: placePlayer(dir, "shirt"),
-      head: placePlayer(dir, "head"),
-    }),
-    [dir],
-  );
-  return (
-    <>
-      <Instances count={LINEUP.length} place={place.legs} castShadow>
-        <cylinderGeometry args={[0.15, 0.11, 0.84, 8]} />
-        <meshLambertMaterial color={shorts} />
-      </Instances>
-      <Instances count={LINEUP.length} place={place.shirt} castShadow>
-        <capsuleGeometry args={[0.2, 0.34, 3, 8]} />
-        <meshLambertMaterial color={shirt} />
-      </Instances>
-      <Instances count={LINEUP.length} place={place.head} castShadow>
-        <sphereGeometry args={[0.13, 8, 6]} />
-        <meshLambertMaterial color={skin} />
-      </Instances>
-    </>
   );
 }
 
@@ -462,6 +418,7 @@ export function StadiumModel({
 }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
 
   const assets = useMemo(() => {
@@ -495,27 +452,6 @@ export function StadiumModel({
         to: new THREE.Vector3(data[o + 3]!, data[o + 4]!, data[o + 5]!),
       };
     };
-    const lightSpots = new Float32Array(LIGHTS * 3);
-    for (let i = 0; i < LIGHTS; i++) lightSpots.set(lightPosition(i), i * 3);
-    const halos = new THREE.BufferGeometry();
-    halos.setAttribute("position", new THREE.BufferAttribute(lightSpots, 3));
-    const starSpots = new Float32Array(500 * 3);
-    let seed = 11;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (let i = 0; i < 500; i++) {
-      const a = rnd() * TAU;
-      const e = 0.12 + rnd() * 1.4;
-      starSpots.set(
-        [Math.cos(a) * Math.cos(e) * 1000, Math.sin(e) * 1000, Math.sin(a) * Math.cos(e) * 1000],
-        i * 3,
-      );
-    }
-    const stars = new THREE.BufferGeometry();
-    stars.setAttribute("position", new THREE.BufferAttribute(starSpots, 3));
-
     return {
       railCount,
       placeBar: (i: number, m: THREE.Object3D) => {
@@ -551,14 +487,11 @@ export function StadiumModel({
       textures: {
         glass: glassTexture(),
         roof: roofTexture(),
-        screen: screenTexture(),
+        screen: screenTexture(invalidate),
         field: fieldTexture(),
-        glow: glowTexture(),
       },
       geometries: {
         seat: seatGeometry(),
-        halos,
-        stars,
         lower: sweep(tierEdges(lower)),
         upper: sweep(tierEdges(upper)),
         // Middle ring: walkway, slab and the wall behind the upper ring.
@@ -577,7 +510,7 @@ export function StadiumModel({
           flat(upper.d0, upperFront + 0.36, upper.d0, upperFront + 0.4),
           flat(0.05, frontTop + 0.5, 0.05, frontTop + 0.56),
         ]),
-        roof: sweep([flat(0, ROOF.innerY, 1, ROOF.outerY)], { uRepeat: 64, pointFn: roofPoint }),
+        roof: roofMembrane(),
         innerRing: sweep([flat(0, ROOF.innerY - 1.6, 0, ROOF.innerY + 1.2)], {
           pointFn: roofPoint,
         }),
@@ -590,14 +523,16 @@ export function StadiumModel({
         ),
       },
     };
-  }, []);
+  }, [invalidate]);
 
   const materials = useMemo(
     () => ({
       seat: new THREE.MeshLambertMaterial({ color: COLORS.seat }),
-      roof: new THREE.MeshBasicMaterial({
+      roof: new THREE.MeshStandardMaterial({
         map: assets.textures.roof,
-        color: "#59627f",
+        color: COLORS.white,
+        roughness: 0.8,
+        metalness: 0.05,
         side: THREE.DoubleSide,
         transparent: true,
       }),
@@ -646,17 +581,32 @@ export function StadiumModel({
     [assets, materials],
   );
 
-  // Nothing that casts a shadow moves: render the shadow maps once.
+  // Static solar shadows, including the roof even when hidden for the aerial cutaway.
   useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.45;
+    scene.traverse((object) => {
+      if (object instanceof THREE.DirectionalLight) object.shadow.camera.updateProjectionMatrix();
+    });
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
     invalidate();
-  }, [gl, invalidate]);
+    return () => {
+      scene.environment = null;
+      environment.dispose();
+      room.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, scene, invalidate]);
 
   const glowGroup = useRef<THREE.Group>(null);
   const labelGroup = useRef<THREE.Group>(null);
   const roofMesh = useRef<THREE.Mesh>(null);
   const aerialLight = useRef<THREE.AmbientLight>(null);
+  const shadowWarmup = useRef(0);
 
   useEffect(() => {
     const raycaster = new THREE.Raycaster();
@@ -677,6 +627,13 @@ export function StadiumModel({
   }, [api, camera]);
 
   useFrame((state, rawDelta) => {
+    // R3F completes light/shadow configuration after the first mounted frame.
+    // Refresh once after that, then keep the expensive static map frozen.
+    if (shadowWarmup.current < 3) {
+      shadowWarmup.current += 1;
+      gl.shadowMap.needsUpdate = true;
+      state.invalidate();
+    }
     const delta = Math.min(rawDelta, 0.1);
     const high = aerialBlend(state.camera.position.y);
 
@@ -705,46 +662,31 @@ export function StadiumModel({
 
   const { textures: tx, geometries: geo } = assets;
   const both = THREE.DoubleSide;
-  // The floodlights reach across the pitch and fade out before the far stands.
-  const spot = { angle: 0.9, penumbra: 0.7, decay: 0, distance: 132, color: "#f1f5ff" } as const;
-
   return (
     <group>
-      {/* Night: a faint sky glow, four banks of floodlights on the pitch and the light it bounces back. */}
-      <hemisphereLight args={["#3d4f8c", "#0a0c14", SKY_LIGHT]} />
-      <ambientLight ref={aerialLight} color="#ffeee6" intensity={0} />
-      <spotLight
-        position={[40, ROOF.innerY - 1.5, -58]}
-        intensity={2.3}
+      <hemisphereLight args={[COLORS.skyFill, COLORS.groundFill, SKY_LIGHT]} />
+      <ambientLight ref={aerialLight} color={COLORS.sunlight} intensity={0} />
+      <directionalLight
+        position={[...AFTERNOON.sun]}
+        color={COLORS.sunlight}
+        intensity={2.5}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-near={15}
-        shadow-camera-far={220}
-        shadow-bias={-0.0006}
-        {...spot}
+        shadow-camera-left={-160}
+        shadow-camera-right={160}
+        shadow-camera-top={160}
+        shadow-camera-bottom={-160}
+        shadow-camera-near={1}
+        shadow-camera-far={500}
+        shadow-bias={-0.0002}
+        shadow-normalBias={0.2}
       />
-      <spotLight
-        position={[-40, ROOF.innerY - 1.5, 58]}
-        intensity={2.3}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-near={15}
-        shadow-camera-far={220}
-        shadow-bias={-0.0006}
-        {...spot}
-      />
-      <spotLight position={[-40, ROOF.innerY - 1.5, -58]} intensity={1.2} {...spot} />
-      <spotLight position={[40, ROOF.innerY - 1.5, 58]} intensity={1.2} {...spot} />
-      <pointLight position={[0, 9, 0]} color="#cfe9c2" intensity={0.45} decay={0} />
-
-      <points geometry={geo.stars}>
-        <pointsMaterial color="#cfd8ff" size={2} sizeAttenuation={false} fog={false} />
-      </points>
+      <AfternoonClouds />
 
       {/* Ground outside the pitch and the pitch itself */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}>
         <circleGeometry args={[320, 48]} />
-        <meshLambertMaterial color="#2a2d36" />
+        <meshLambertMaterial color={COLORS.plaza} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[FIELD.halfX * 2, FIELD.halfZ * 2]} />
@@ -753,14 +695,15 @@ export function StadiumModel({
       <Goal z={-PITCH.halfLength} />
       <Goal z={PITCH.halfLength} />
 
-      <Team dir={-1} shirt="#f4f4f4" shorts="#1b2a6b" skin="#b98a66" />
-      <Team dir={1} shirt="#e0b422" shorts="#14532d" skin="#8a5d40" />
+      <PerimeterBoards />
+      <Dugouts />
+      <OpeningCeremony />
 
       {/* Stepped concrete of the two rings and the chairs standing on it */}
-      <mesh geometry={geo.lower}>
+      <mesh geometry={geo.lower} receiveShadow>
         <meshLambertMaterial color={COLORS.concrete} side={both} />
       </mesh>
-      <mesh geometry={geo.upper}>
+      <mesh geometry={geo.upper} receiveShadow>
         <meshLambertMaterial color={COLORS.concrete} side={both} />
       </mesh>
       {assets.sectors.map((s) => (
@@ -781,6 +724,7 @@ export function StadiumModel({
       </mesh>
 
       {/* Middle ring (boxes) */}
+      <ArchitectureDetails />
       <mesh geometry={geo.boxesConcrete}>
         <meshLambertMaterial color={COLORS.concreteLight} side={both} />
       </mesh>
@@ -803,7 +747,23 @@ export function StadiumModel({
       <mesh geometry={geo.outerRing}>
         <meshLambertMaterial color={COLORS.white} side={both} />
       </mesh>
-      <mesh ref={roofMesh} geometry={geo.roof} material={materials.roof} renderOrder={2} />
+      {/* Invisible to the colour pass; always casts the physical roof shadow. */}
+      <mesh geometry={geo.roof} castShadow renderOrder={100}>
+        <meshBasicMaterial colorWrite={false} depthWrite transparent opacity={0} side={both} />
+        <meshDepthMaterial
+          attach="customDepthMaterial"
+          depthWrite
+          side={both}
+          depthPacking={THREE.RGBADepthPacking}
+        />
+      </mesh>
+      <mesh
+        ref={roofMesh}
+        geometry={geo.roof}
+        material={materials.roof}
+        renderOrder={2}
+        castShadow
+      />
       <mesh geometry={geo.innerRing}>
         <meshLambertMaterial color="#7d8696" side={both} />
       </mesh>
@@ -811,21 +771,8 @@ export function StadiumModel({
         <boxGeometry args={[2.4, 0.7, 0.5]} />
         <meshBasicMaterial color="#fffdf2" toneMapped={false} />
       </Instances>
-      <points geometry={geo.halos} renderOrder={3}>
-        <pointsMaterial
-          map={tx.glow}
-          color="#fff6dc"
-          size={6}
-          sizeAttenuation
-          transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
-        />
-      </points>
-
-      <Screen z={-SCREEN.z} map={tx.screen} />
-      <Screen z={SCREEN.z} map={tx.screen} />
+      <Screen x={-SCREEN.x} z={-SCREEN.z} map={tx.screen} />
+      <Screen x={SCREEN.x} z={SCREEN.z} map={tx.screen} />
 
       {/* Aerial view: each sector's glow (also the tap target) and its name and price */}
       <group ref={glowGroup}>
