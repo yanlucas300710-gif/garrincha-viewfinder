@@ -53,17 +53,15 @@ const PRICES: Record<Tier, Record<Side, number>> = {
 };
 
 export const SECTORS: readonly Sector[] = TIERS.flatMap((tier) =>
-  SIDES.map(
-    (side): Sector => ({
-      id: `${tier.id}-${side.id}`,
-      tier: tier.id,
-      side: side.id,
-      name: `${tier.short} ${side.short}`,
-      short: side.short,
-      price: PRICES[tier.id][side.id],
-      heightLabel: tier.heightLabel,
-    }),
-  ),
+  SIDES.map((side): Sector => ({
+    id: `${tier.id}-${side.id}`,
+    tier: tier.id,
+    side: side.id,
+    name: `${tier.short} ${side.short}`,
+    short: side.short,
+    price: PRICES[tier.id][side.id],
+    heightLabel: tier.heightLabel,
+  })),
 );
 
 export const DEFAULT_SECTOR: SectorId = "inferior-norte";
@@ -84,4 +82,21 @@ export function sectorsOfTier(tier: Tier): Sector[] {
 
 export function formatPrice(value: number): string {
   return `R$ ${value.toLocaleString("pt-BR")}`;
+}
+
+/** Lowest price of a ring, for "a partir de" texts. */
+export function fromPrice(tier: Tier): number {
+  return Math.min(...sectorsOfTier(tier).map((s) => s.price));
+}
+
+/** Camarotes VIP are not sold on this page; their price only shows on the LED ribbon. */
+export const BOX_FROM_PRICE = 550;
+
+/** Texts running on the LED ribbons between the rings of the 3D stadium. */
+export function ledMessages(): { inferior: string; camarotes: string; superior: string } {
+  return {
+    inferior: `SUPERCOPA REI • ANEL INFERIOR A PARTIR DE ${formatPrice(fromPrice("inferior"))}`,
+    camarotes: `SUPERCOPA REI • CAMAROTES VIP A PARTIR DE ${formatPrice(BOX_FROM_PRICE)}`,
+    superior: `SUPERCOPA REI • ANEL SUPERIOR A PARTIR DE ${formatPrice(fromPrice("superior"))}`,
+  };
 }

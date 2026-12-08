@@ -31,7 +31,9 @@ use the editor.
 
 ## Project rules
 - Sectors (ring, side, name, price, height label) live only in `src/lib/sectors.ts`; UI reads from it. Why: one place to change prices.
-- The selected sector is the `setor` search param on `/`; the active ring tab is derived from it, not separate state. Why: map, tabs and view can never disagree, and links are shareable.
-- 3D stadium: all dimensions, ring shapes and each sector's camera seat live in `src/lib/stadium-geometry.ts` (pure TS, no three.js, unit-tested); `src/components/stadium3d/` only draws them. Why: seat positions stay testable and the model and camera cannot drift apart.
-- `Stadium3D` is loaded with `React.lazy` behind `<ClientOnly>` and renders with `frameloop="demand"`; camera state lives in refs and anything that moves the camera calls `invalidate()`. Why: three.js is browser-only, and a static view should not drain phone batteries.
-- The 3D wrapper sets `data-scene-ready` after the first frame and `data-seat="<sector id>"` when the camera arrives; browser checks wait on these.
+- The view is the `setor` search param on `/`: a sector id seats the camera there, no param is the aerial view. No separate state for it. Why: the 3D view and the card can never disagree, and links are shareable.
+- 3D stadium: all dimensions, ring shapes, every chair position, aisles, the aerial camera and the flight paths live in `src/lib/stadium-geometry.ts` (pure TS, no three.js, unit-tested); `src/components/stadium3d/` only draws them (canvas textures in `textures.ts`). Why: seats and flights stay testable and the model and camera cannot drift apart.
+- Chairs are one `InstancedMesh` per sector sharing one geometry and material; nothing that casts a shadow moves, so shadow maps render once (`shadowMap.autoUpdate = false`). Why: tens of thousands of chairs must run on phones.
+- `Stadium3D` is loaded with `React.lazy` behind `<ClientOnly>` and renders with `frameloop="demand"`; camera state lives in refs, anything that moves calls `invalidate()`, and `Ticker` invalidates at a capped rate for the LED ribbons (off with reduced motion). Why: three.js is browser-only, and an idle view should not run at full frame rate.
+- Sector picking in the aerial view is done by `Stadium3D`'s own pointer handlers through `SceneApi.pick` (raycast on the sector glow meshes), not R3F events. Why: the wrapper captures the pointer for look-around drags.
+- The 3D wrapper sets `data-scene-ready` after the first frame, `data-seat="<sector id>"` (or `aerea`) when the camera arrives and `data-hover` with the lit sector; browser checks wait on these.

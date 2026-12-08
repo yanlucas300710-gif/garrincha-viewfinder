@@ -87,3 +87,236 @@ export function lookAngles(from: Vec3, target: Vec3): { yaw: number; pitch: numb
   const len = Math.hypot(dx, dy, dz) || 1;
   return { yaw: Math.atan2(-dx, -dz), pitch: Math.asin(dy / len) };
 }
+
+// ---------------------------------------------------------------------------------------
+// Ring polygon, seats, aisles and handrails
+// ---------------------------------------------------------------------------------------
+
+const TAU = Math.PI * 2;
+
+/** The rings are drawn as a polygon with this many sides; seats sit on the same polygon. */
+export const RING_SEGMENTS = 192;
+
+/** Polygon vertex at the middle of each side. A sector spans 24 vertices to each side of it. */
+export const SIDE_VERTEX: Record<Side, number> = { leste: 0, sul: 48, oeste: 96, norte: 144 };
+export const SECTOR_HALF_SPAN = RING_SEGMENTS / 8;
+
+/** Aisles (stairs) per side; they start on the sector borders, so no aisle crosses a camera seat. */
+export const AISLES_PER_SIDE = 9;
+const AISLE_STEP = (SECTOR_HALF_SPAN * 2) / AISLES_PER_SIDE;
+
+export const SEAT = { pitch: 0.56, aisleWidth: 1.4, rowOffset: 0.62 } as const;
+
+/** Big screens hanging from the roof's inner ring behind each goal. */
+export const SCREEN = { z: BOWL.b - 1, y: 38.6, width: 21, height: 8.6 } as const;
+
+export function ringVertex(i: number, d: number): [x: number, z: number] {
+  return ringPoint((i / RING_SEGMENTS) * TAU, d);
+}
+
+/** Point of the ring polygon at fractional vertex `t`, with the unit tangent (growing t). */
+export function ringAt(t: number, d: number): { x: number; z: number; tx: number; tz: number } {
+  const i = Math.floor(t);
+  const f = t - i;
+  const [x0, z0] = ringVertex(i, d);
+  const [x1, z1] = ringVertex(i + 1, d);
+  const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+  return { x: x0 + (x1 - x0) * f, z: z0 + (z1 - z0) * f, tx: (x1 - x0) / len, tz: (z1 - z0) / len };
+}
+
+/** Length of the ring polygon up to each vertex, `d` metres outside the bowl edge. */
+export function ringLengths(d: number): Float32Array {
+  const out = new Float32Array(RING_SEGMENTS + 1);
+  let [px, pz] = ringVertex(0, d);
+  for (let i = 1; i <= RING_SEGMENTS; i++) {
+    const [x, z] = ringVertex(i, d);
+    out[i] = out[i - 1]! + Math.hypot(x - px, z - pz);
+    px = x;
+    pz = z;
+  }
+  return out;
+}
+
+/** Vertex range [from, to] of a side's sector. */
+export function sectorSpan(side: Side): [from: number, to: number] {
+  const c = SIDE_VERTEX[side];
+  return [c - SECTOR_HALF_SPAN, c + SECTOR_HALF_SPAN];
+}
+
+/** Every seat of a sector as [x, y, z, yaw] (yaw turns the seat to face the pitch). */
+export function sectorSeats(sector: Pick<Sector, "tier" | "side">): Float32Array {
+  const shape = TIER_SHAPES[sector.tier];
+  const [from] = sectorSpan(sector.side);
+  const out: number[] = [];
+  for (let r = 0; r < shape.rows; r++) {
+    const d = shape.d0 + (r + SEAT.rowOffset) * shape.depth;
+    const y = shape.y0 + r * shape.rise;
+    for (let b = 0; b < AISLES_PER_SIDE; b++) {
+      const t0 = from + b * AISLE_STEP;
+      const t1 = t0 + AISLE_STEP;
+      // The block of seats between two aisles follows the polygon's edges.
+      const ts = [t0];
+      for (let i = Math.floor(t0 + 1e-6) + 1; i < t1 - 1e-6; i++) ts.push(i);
+      ts.push(t1);
+      const pts = ts.map((t): [number, number] => {
+        const p = ringAt(t, d);
+        return [p.x, p.z];
+      });
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) {
+        cum.push(
+          cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]),
+        );
+      }
+      const total = cum[cum.length - 1]!;
+      const n = Math.floor((total - SEAT.aisleWidth) / SEAT.pitch);
+      const start = (total - n * SEAT.pitch) / 2;
+      let j = 1;
+      for (let k = 0; k < n; k++) {
+        const s = start + (k + 0.5) * SEAT.pitch;
+        while (j < cum.length - 1 && cum[j]! < s) j++;
+        const a = pts[j - 1]!;
+        const c = pts[j]!;
+        const seg = cum[j]! - cum[j - 1]! || 1;
+        const f = (s - cum[j - 1]!) / seg;
+        const tx = (c[0] - a[0]) / seg;
+        const tz = (c[1] - a[1]) / seg;
+        out.push(a[0] + (c[0] - a[0]) * f, y, a[1] + (c[1] - a[1]) * f, Math.atan2(-tz, tx));
+      }
+    }
+  }
+  return new Float32Array(out);
+}
+
+/** Handrails on the aisle stairs of a ring: [x0, y0, z0, x1, y1, z1] per rail, at step level. */
+export function aisleRails(tier: Tier): Float32Array {
+  const shape = TIER_SHAPES[tier];
+  const out: number[] = [];
+  const runs: [number, number][] = [
+    [1, 8],
+    [11, 18],
+    [21, 28],
+  ];
+  for (let a = 0; a < AISLES_PER_SIDE * 4; a++) {
+    const t = SECTOR_HALF_SPAN + a * AISLE_STEP;
+    for (const [ra, rb] of runs) {
+      const p0 = ringAt(t, shape.d0 + (ra + 0.5) * shape.depth);
+      const p1 = ringAt(t, shape.d0 + (rb + 0.5) * shape.depth);
+      out.push(p0.x, shape.y0 + ra * shape.rise, p0.z, p1.x, shape.y0 + rb * shape.rise, p1.z);
+    }
+  }
+  return new Float32Array(out);
+}
+
+// ---------------------------------------------------------------------------------------
+// Where things are, for the camera
+// ---------------------------------------------------------------------------------------
+
+/** How far outside the bowl's inner edge a ground point is (negative: over the pitch). */
+export function ringDistance(x: number, z: number): number {
+  const f = (d: number) =>
+    (Math.abs(x) / (BOWL.a + d)) ** BOWL.exponent +
+    (Math.abs(z) / (BOWL.b + d)) ** BOWL.exponent -
+    1;
+  let lo = -BOWL.a + 0.01;
+  let hi = 400;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Height of the stands' floor at a ground point (0 over the pitch). */
+export function standHeight(x: number, z: number): number {
+  const d = ringDistance(x, z);
+  if (d < 0) return 0;
+  const lower = TIER_SHAPES.inferior;
+  const upper = TIER_SHAPES.superior;
+  const lowerBack = tierBack("inferior");
+  const upperBack = tierBack("superior");
+  if (d >= upperBack.d) return upperBack.y + 1.3;
+  if (d >= upper.d0) return upper.y0 + Math.floor((d - upper.d0) / upper.depth) * upper.rise;
+  if (d >= lowerBack.d) return lowerBack.y;
+  return lower.y0 + Math.floor(d / lower.depth) * lower.rise;
+}
+
+/** True where the roof (not its opening over the pitch) is overhead. */
+export function underRoof(x: number, z: number): boolean {
+  return ringDistance(x, z) > ROOF.innerOffset;
+}
+
+// ---------------------------------------------------------------------------------------
+// Aerial view and camera flights
+// ---------------------------------------------------------------------------------------
+
+export const SEAT_FOV = 72;
+/** Top-down view of the whole stadium: lens and the half sizes that must fit on screen. */
+export const AERIAL = { fov: 50, halfX: 102, halfZ: 122, top: 45 } as const;
+
+/** Camera position of the top-down view. `bottomInset` is the share of the screen's height
+ *  covered by the floating card; the stadium is centred in what is left. */
+export function aerialPosition(aspect: number, bottomInset = 0): Vec3 {
+  const tan = Math.tan((AERIAL.fov * Math.PI) / 360);
+  const free = 1 - bottomInset;
+  const h = Math.max(AERIAL.halfZ / (tan * free), AERIAL.halfX / (tan * aspect)) + AERIAL.top;
+  return [0, Math.round(h * 100) / 100, Math.round(bottomInset * h * tan * 100) / 100];
+}
+
+/** 0 at seat height, 1 high above the stadium: drives the lens, the roof fade and the labels. */
+export function aerialBlend(y: number, from = 55, to = 150): number {
+  const t = Math.min(1, Math.max(0, (y - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Bézier flight path: any number of control points, first and last are the two ends. */
+export type Path = readonly Vec3[];
+
+export function pathPoint(path: Path, t: number): Vec3 {
+  const pts = path.map((p) => [p[0], p[1], p[2]]);
+  for (let n = pts.length - 1; n > 0; n--) {
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) pts[i]![k] = pts[i]![k]! * (1 - t) + pts[i + 1]![k]! * t;
+    }
+  }
+  return [pts[0]![0]!, pts[0]![1]!, pts[0]![2]!];
+}
+
+/** Shape of the dive: how far towards the seat each control point sits, and how high. */
+export const DIVE = {
+  pullA: 0,
+  yA: 70,
+  pullB: 0.12,
+  yB: 14,
+  pullC: 0.5,
+  yCScale: 0.78,
+  yCLift: 2.5,
+} as const;
+
+/** Dive from above into a seat: drops through the roof's opening over the pitch, then glides
+ *  in low over the grass and rises into the stand, under the roof and the big screens. */
+export function divePath(from: Vec3, seat: Vec3): Path {
+  return [
+    from,
+    [seat[0] * DIVE.pullA, DIVE.yA, seat[2] * DIVE.pullA],
+    [seat[0] * DIVE.pullB, DIVE.yB, seat[2] * DIVE.pullB],
+    [seat[0] * DIVE.pullC, seat[1] * DIVE.yCScale + DIVE.yCLift, seat[2] * DIVE.pullC],
+    seat,
+  ];
+}
+
+/** Flight between two seats, over the pitch (same curve as `flightControl`). */
+export function hopPath(from: Vec3, to: Vec3): Path {
+  const c = flightControl(from, to);
+  const third = (p: Vec3): Vec3 => [
+    p[0] + ((c[0] - p[0]) * 2) / 3,
+    p[1] + ((c[1] - p[1]) * 2) / 3,
+    p[2] + ((c[2] - p[2]) * 2) / 3,
+  ];
+  return [from, third(from), third(to), to];
+}
+
+export function reversePath(path: Path): Path {
+  return [...path].reverse();
+}

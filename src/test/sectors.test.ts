@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { SECTORS, TIERS, formatPrice, getSector, sectorsOfTier, type SectorId } from "@/lib/sectors";
+import {
+  SECTORS,
+  TIERS,
+  formatPrice,
+  getSector,
+  ledMessages,
+  sectorsOfTier,
+  type SectorId,
+} from "@/lib/sectors";
 
 describe("ticket prices", () => {
   it("has exactly the eight sectors on sale", () => {
@@ -41,5 +49,15 @@ describe("rings", () => {
   it("labels the seat height by ring", () => {
     expect(getSector("inferior-leste").heightLabel).toBe("Visão próxima ao gramado");
     expect(getSector("superior-leste").heightLabel).toBe("Visão mais alta e panorâmica do campo");
+  });
+});
+
+describe("LED ribbons of the 3D stadium", () => {
+  it("announces each ring from its cheapest sector, and the boxes from R$ 550", () => {
+    expect(ledMessages()).toEqual({
+      inferior: "SUPERCOPA REI • ANEL INFERIOR A PARTIR DE R$ 220",
+      camarotes: "SUPERCOPA REI • CAMAROTES VIP A PARTIR DE R$ 550",
+      superior: "SUPERCOPA REI • ANEL SUPERIOR A PARTIR DE R$ 140",
+    });
   });
 });
