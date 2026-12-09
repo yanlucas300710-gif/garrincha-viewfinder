@@ -408,7 +408,7 @@ export default function Stadium3D({
         <Canvas
           frameloop="demand"
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={[1, 1.5]}
+          dpr={[1, 1.55]}
           gl={{ antialias: true, powerPreference: "high-performance" }}
           camera={{ fov: SEAT_FOV, near: 0.3, far: 1600 }}
         >

@@ -1,7 +1,9 @@
-import { useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useLoader, useThree } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone as cloneSkeleton } from "three/addons/utils/SkeletonUtils.js";
 import {
   CEREMONY,
   DUGOUT,
@@ -17,10 +19,12 @@ import {
   ACCESS,
   TIER_SHAPES,
   accessCentres,
+  CORNER_ACCESS_VERTICES,
 } from "@/lib/stadium-geometry";
 import flamengoAsset from "@/assets/flamengo-escudo.png.asset.json";
 import palmeirasAsset from "@/assets/palmeiras-escudo.png.asset.json";
-import { COLORS, canvasTexture, flagTexture } from "./textures";
+import brazilPlayerModel from "@/assets/models/brazil-player.glb.asset.json";
+import { COLORS, canvasTexture, jerseyTexture, brazilFlagTexture } from "./textures";
 
 type V = readonly [number, number, number];
 
@@ -138,7 +142,7 @@ export function ArchitectureDetails() {
   useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
   return (
     <group>
-      <mesh geometry={geo.ribs} castShadow>
+      <mesh geometry={geo.ribs}>
         <meshStandardMaterial color={COLORS.white} roughness={0.38} metalness={0.3} />
       </mesh>
       <mesh geometry={geo.concrete} receiveShadow>
@@ -284,13 +288,13 @@ export function Dugouts() {
           depthWrite={false}
         />
       </mesh>
-      <mesh geometry={geo.frame} castShadow>
+      <mesh geometry={geo.frame}>
         <meshStandardMaterial color={COLORS.steel} roughness={0.35} metalness={0.7} />
       </mesh>
-      <mesh geometry={geo.redSeats} castShadow>
+      <mesh geometry={geo.redSeats}>
         <meshStandardMaterial color={COLORS.red} roughness={0.65} />
       </mesh>
-      <mesh geometry={geo.blackSeats} castShadow>
+      <mesh geometry={geo.blackSeats}>
         <meshStandardMaterial color={COLORS.black} roughness={0.7} />
       </mesh>
       <mesh position={[DUGOUT.x + 0.8, 0.75, 0]} rotation={[0, Math.PI / 2, 0]}>
@@ -346,47 +350,198 @@ function trophyGeometry() {
   return { silver: combine(silver), gold: combine(gold) };
 }
 
+function jerseyGeometry() {
+  const w = CEREMONY.shirtWidth;
+  const h = CEREMONY.shirtLength;
+  const shape = new THREE.Shape();
+  shape.moveTo(-2.6, h / 2);
+  shape.lineTo(-w * 0.28, h / 2 - 0.6);
+  shape.lineTo(-w / 2, h * 0.27);
+  shape.lineTo(-w * 0.42, h * 0.02);
+  shape.lineTo(-w * 0.27, h * 0.15);
+  shape.lineTo(-w * 0.27, -h / 2);
+  shape.lineTo(w * 0.27, -h / 2);
+  shape.lineTo(w * 0.27, h * 0.15);
+  shape.lineTo(w * 0.42, h * 0.02);
+  shape.lineTo(w / 2, h * 0.27);
+  shape.lineTo(w * 0.28, h / 2 - 0.6);
+  shape.lineTo(2.6, h / 2);
+  shape.quadraticCurveTo(0, h / 2 - 2.2, -2.6, h / 2);
+  const geometry = new THREE.ShapeGeometry(shape, 8);
+  const position = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv");
+  for (let i = 0; i < position.count; i++) {
+    uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+function ceremonyArchGeometry() {
+  const gold: THREE.BufferGeometry[] = [];
+  const green: THREE.BufferGeometry[] = [];
+  const yellow: THREE.BufferGeometry[] = [];
+  const addArch = (target: THREE.BufferGeometry[], radius: number, tube: number) => {
+    const legHeight = CEREMONY.archHeight - CEREMONY.archRadius;
+    target.push(
+      new THREE.TorusGeometry(radius, tube, 8, 64, Math.PI)
+        .translate(0, legHeight, 0),
+    );
+    for (const side of [-1, 1]) {
+      target.push(box(tube * 2, legHeight, CEREMONY.archDepth, [side * radius, legHeight / 2, 0]));
+      target.push(box(0.72, 0.2, 0.72, [side * radius, 0.1, 0]));
+    }
+  };
+  addArch(gold, CEREMONY.archRadius, 0.2);
+  addArch(green, CEREMONY.archRadius - 0.4, 0.11);
+  addArch(yellow, CEREMONY.archRadius - 0.2, 0.065);
+  return { gold: combine(gold), green: combine(green), yellow: combine(yellow) };
+}
+
+/** CC0 Kenney base, adapted into a small stylised Brazil player with tied hair. */
+function BrazilPlayer() {
+  const gltf = useLoader(GLTFLoader, brazilPlayerModel.url);
+  const flag = useMemo(brazilFlagTexture, []);
+  const adapted = useMemo(() => {
+    const object = cloneSkeleton(gltf.scene);
+    object.traverse((child) => {
+      if (child.name === "antenna") child.removeFromParent();
+    });
+    const meshMaterials: THREE.MeshStandardMaterial[] = [];
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) {
+          if (material instanceof THREE.MeshStandardMaterial) meshMaterials.push(material);
+        }
+      }
+    });
+    const source = meshMaterials.find((material) => material.map)?.map ?? null;
+    let texture: THREE.Texture | null = null;
+    if (source?.image) {
+      const image = source.image as { width: number; height: number };
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(source.image as CanvasImageSource, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          const r = pixels.data[i]!, g = pixels.data[i + 1]!, b = pixels.data[i + 2]!;
+          if (r > 155 && b > 135 && g < 190) {
+          pixels.data.set([253, 214, 49, 255], i);
+          } else if (Math.max(r, g, b) < 125 && Math.max(r, g, b) - Math.min(r, g, b) < 65) {
+            pixels.data.set([30, 67, 155, 255], i);
+          }
+        }
+        ctx.putImageData(pixels, 0, 0);
+        texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.flipY = source.flipY;
+      }
+    }
+    const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.68, side: THREE.DoubleSide });
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.material = material;
+        child.castShadow = false;
+        child.receiveShadow = true;
+      }
+    });
+    const initial = new THREE.Box3().setFromObject(object);
+    const size = initial.getSize(new THREE.Vector3());
+    object.scale.setScalar(CEREMONY.playerHeight / Math.max(size.y, 0.001));
+    object.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(object);
+    const centre = bounds.getCenter(new THREE.Vector3());
+    object.position.x -= centre.x;
+    object.position.y -= bounds.min.y;
+    object.position.z -= centre.z;
+    return { object, material, texture };
+  }, [gltf.scene]);
+  useEffect(() => () => {
+    flag.dispose();
+    adapted.material.dispose();
+    adapted.texture?.dispose();
+  }, [flag, adapted]);
+  return (
+    <group position={[CEREMONY.playerX, 0.03, 0]} rotation={[0, CEREMONY.facingYaw, 0]}>
+      <primitive object={adapted.object} />
+      <mesh position={[0, CEREMONY.playerHeight * 0.87, -0.12]} scale={[0.24, 0.18, 0.22]}>
+        <sphereGeometry args={[1, 16, 10]} />
+        <meshStandardMaterial color="#2b1712" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, CEREMONY.playerHeight * 0.76, -0.32]} rotation={[0.35, 0, 0]}>
+        <capsuleGeometry args={[0.1, 0.3, 4, 8]} />
+        <meshStandardMaterial color="#2b1712" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.55, CEREMONY.flagPoleHeight / 2, 0]}>
+        <cylinderGeometry args={[0.025, 0.025, CEREMONY.flagPoleHeight, 8]} />
+        <meshStandardMaterial color={COLORS.silver} metalness={0.65} roughness={0.35} />
+      </mesh>
+      <mesh position={[0.55 + CEREMONY.flagWidth / 2, CEREMONY.flagPoleHeight - CEREMONY.flagHeight / 2 - 0.08, 0]}>
+        <planeGeometry args={[CEREMONY.flagWidth, CEREMONY.flagHeight, 12, 6]} />
+        <meshStandardMaterial map={flag} side={THREE.DoubleSide} roughness={0.85} />
+      </mesh>
+      <mesh position={[0.55, 1.45, 0]}>
+        <sphereGeometry args={[0.105, 10, 8]} />
+        <meshStandardMaterial color="#d99a72" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
 export function OpeningCeremony() {
   const invalidate = useThree((s) => s.invalidate);
-  const flags = useMemo(
+  const shirts = useMemo(
     () => [
-      flagTexture(flamengoAsset.url, "flamengo", invalidate),
-      flagTexture(palmeirasAsset.url, "palmeiras", invalidate),
+      jerseyTexture(flamengoAsset.url, "flamengo", invalidate),
+      jerseyTexture(palmeirasAsset.url, "palmeiras", invalidate),
     ],
     [invalidate],
   );
   const geo = useMemo(trophyGeometry, []);
+  const shirt = useMemo(jerseyGeometry, []);
+  const arch = useMemo(ceremonyArchGeometry, []);
   useEffect(
     () => () => {
-      flags.forEach((t) => t.dispose());
+      shirts.forEach((t) => t.dispose());
       Object.values(geo).forEach((g) => g.dispose());
+      Object.values(arch).forEach((g) => g.dispose());
+      shirt.dispose();
     },
-    [flags, geo],
+    [shirts, geo, arch, shirt],
   );
   return (
     <group>
-      {CEREMONY.flagZ.map((z, i) => (
-        <mesh key={z} position={[0, 0.045, z]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} receiveShadow>
-          <circleGeometry args={[CEREMONY.flagRadius, 64]} />
-          <meshStandardMaterial map={flags[i] ?? null} roughness={1} side={THREE.DoubleSide} />
-        </mesh>
+      {CEREMONY.shirtZ.map((z, i) => (
+        <group key={z} position={[0, 0.045, z]} rotation={[0, CEREMONY.shirtYaw, 0]}>
+          <mesh geometry={shirt} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <meshStandardMaterial map={shirts[i] ?? null} roughness={0.95} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
       ))}
-      <mesh position={[0, CEREMONY.pedestalHeight / 2, 0]} castShadow receiveShadow>
-        <boxGeometry
-          args={[CEREMONY.pedestalWidth, CEREMONY.pedestalHeight, CEREMONY.pedestalWidth]}
-        />
+      <group position={[CEREMONY.archX, 0, 0]} rotation={[0, CEREMONY.facingYaw, 0]}>
+        <mesh geometry={arch.gold}>
+          <meshStandardMaterial color={COLORS.gold} metalness={0.72} roughness={0.28} />
+        </mesh>
+        <mesh geometry={arch.green}>
+          <meshStandardMaterial color={COLORS.palmeiras} metalness={0.25} roughness={0.42} />
+        </mesh>
+        <mesh geometry={arch.yellow}>
+          <meshStandardMaterial color={COLORS.yellow} metalness={0.35} roughness={0.35} />
+        </mesh>
+      </group>
+      <mesh position={[0, CEREMONY.pedestalHeight / 2, 0]} receiveShadow>
+        <boxGeometry args={[CEREMONY.pedestalWidth, CEREMONY.pedestalHeight, CEREMONY.pedestalWidth]} />
         <meshStandardMaterial color={COLORS.gold} metalness={0.7} roughness={0.28} />
       </mesh>
       <group position={[0, CEREMONY.pedestalHeight, 0]} rotation={[0, CEREMONY.facingYaw, 0]}>
-        <mesh geometry={geo.silver} castShadow>
-          <meshStandardMaterial
-            color={COLORS.silver}
-            metalness={0.95}
-            roughness={0.18}
-            side={THREE.DoubleSide}
-          />
+        <mesh geometry={geo.silver}>
+          <meshStandardMaterial color={COLORS.silver} metalness={0.95} roughness={0.18} side={THREE.DoubleSide} />
         </mesh>
-        <mesh geometry={geo.gold} castShadow>
+        <mesh geometry={geo.gold}>
           <meshStandardMaterial color={COLORS.gold} metalness={0.86} roughness={0.22} />
         </mesh>
         <mesh position={[0, 0.14, 0]}>
@@ -396,14 +551,13 @@ export function OpeningCeremony() {
         {[0.03, 0.11].map((y, i) => (
           <mesh key={y} position={[0, y, 0]}>
             <cylinderGeometry args={[0.44 - i * 0.09, 0.44 - i * 0.09, 0.04, 32]} />
-            <meshStandardMaterial
-              color={i === 0 ? COLORS.yellow : COLORS.palmeiras}
-              metalness={0.35}
-              roughness={0.3}
-            />
+            <meshStandardMaterial color={i === 0 ? COLORS.yellow : COLORS.palmeiras} metalness={0.35} roughness={0.3} />
           </mesh>
         ))}
       </group>
+      <Suspense fallback={null}>
+        <BrazilPlayer />
+      </Suspense>
     </group>
   );
 }
@@ -454,7 +608,7 @@ export function PerimeterBoards() {
     [geometry, map],
   );
   return (
-    <mesh geometry={geometry} castShadow>
+    <mesh geometry={geometry}>
       <meshBasicMaterial map={map} />
     </mesh>
   );
@@ -479,6 +633,9 @@ export function AccessTunnels() {
         const inwardX = Math.sin(yaw), inwardZ = Math.cos(yaw);
         const back: V = [p.x - inwardX * depth, y + h / 2, p.z - inwardZ * depth];
         dark.push(box(width, h, 0.15, back, yaw));
+        if (tier === "inferior" && CORNER_ACCESS_VERTICES.some((corner) => corner === vertex)) {
+          edges.push(box(width, 0.12, depth, [p.x - inwardX * depth / 2, y + 0.06, p.z - inwardZ * depth / 2], yaw));
+        }
         edges.push(box(width + 0.45, 0.35, depth, [p.x - inwardX * depth / 2, y + h, p.z - inwardZ * depth / 2], yaw));
         for (const side of [-1, 1]) edges.push(box(0.22, h, depth,
           [p.x + p.tx * side * width / 2 - inwardX * depth / 2, y + h / 2, p.z + p.tz * side * width / 2 - inwardZ * depth / 2], yaw));

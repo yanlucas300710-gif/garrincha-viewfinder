@@ -186,18 +186,17 @@ function seatGeometry() {
   parts.forEach((p) => p.dispose()); return g;
 }
 
-/** All the chairs of one sector, one instance per chair. */
+/** Every red chair in the stadium in one instanced draw call. */
 function Seats({
-  sector,
+  seats,
   geometry,
   material,
 }: {
-  sector: Sector;
+  seats: Float32Array;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const seats = useMemo(() => sectorSeats(sector), [sector]);
   const count = seats.length / 4;
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -218,7 +217,7 @@ function Seats({
     mesh.computeBoundingSphere();
     mesh.computeBoundingBox();
   }, [seats, count]);
-  return <instancedMesh ref={ref} args={[geometry, material, count]} receiveShadow />;
+  return <instancedMesh ref={ref} args={[geometry, material, count]} receiveShadow castShadow={false} />;
 }
 
 function Instances({
@@ -319,14 +318,19 @@ function Goal({ z }: { z: number }) {
 
 /** A big screen hanging from the roof's inner ring behind each goal, showing on both faces. */
 function Screen({ x, z, map }: { x: number; z: number; map: THREE.Texture }) {
+  const hangerHeight = ROOF.innerY - (SCREEN.y + SCREEN.height / 2) + 1.2;
   return (
-    <group position={[x, SCREEN.y, z]}>
+    <group position={[x, SCREEN.y, z]} rotation={[0, SCREEN.yaw, 0]}>
       {[-SCREEN.width / 3, SCREEN.width / 3].map((dx) => (
-        <mesh key={dx} position={[dx, 4.9, 0]}>
-          <boxGeometry args={[0.14, 3, 0.14]} />
+        <mesh key={dx} position={[dx, SCREEN.height / 2 + hangerHeight / 2, 0]}>
+          <boxGeometry args={[0.14, hangerHeight, 0.14]} />
           <meshStandardMaterial color={COLORS.steel} metalness={0.6} roughness={0.4} />
         </mesh>
       ))}
+      <mesh position={[0, SCREEN.height / 2 + 0.18, 0]}>
+        <boxGeometry args={[SCREEN.width + 1.2, 0.18, 0.35]} />
+        <meshStandardMaterial color={COLORS.steel} metalness={0.6} roughness={0.4} />
+      </mesh>
       <mesh>
         <boxGeometry args={[SCREEN.width, SCREEN.height, 1]} />
         <meshLambertMaterial color="#1a1d24" />
@@ -436,7 +440,15 @@ export function StadiumModel({
         to: new THREE.Vector3(data[o + 3]!, data[o + 4]!, data[o + 5]!),
       };
     };
+    const seatsBySector = SECTORS.map((sector) => sectorSeats(sector));
+    const seats = new Float32Array(seatsBySector.reduce((sum, data) => sum + data.length, 0));
+    let seatOffset = 0;
+    for (const data of seatsBySector) {
+      seats.set(data, seatOffset);
+      seatOffset += data.length;
+    }
     return {
+      seats,
       railCount,
       placeBar: (i: number, m: THREE.Object3D) => {
         const { from, to } = rail(i);
@@ -693,9 +705,7 @@ export function StadiumModel({
       <mesh geometry={geo.upper} receiveShadow>
         <meshStandardMaterial color={COLORS.concrete} bumpMap={tx.micro} bumpScale={0.025} roughness={0.88} side={both} />
       </mesh>
-      {assets.sectors.map((s) => (
-        <Seats key={s.sector.id} sector={s.sector} geometry={geo.seat} material={materials.seat} />
-      ))}
+      <Seats seats={assets.seats} geometry={geo.seat} material={materials.seat} />
 
       {/* Handrails on the aisle stairs and guard rails at the front of each ring */}
       <Instances count={assets.railCount} place={assets.placeBar}>

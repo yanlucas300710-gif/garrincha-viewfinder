@@ -180,52 +180,91 @@ export function screenTexture(onLoaded: () => void) {
   return texture;
 }
 
-/** Original club artwork on a circular cloth, never a hand-drawn substitute crest. */
-export function flagTexture(url: string, club: "flamengo" | "palmeiras", onLoaded: () => void) {
-  const texture = canvasTexture(
-    512,
-    512,
-    (ctx) => {
-      ctx.fillStyle = club === "flamengo" ? COLORS.red : COLORS.palmeiras;
-      ctx.fillRect(0, 0, 512, 512);
-    },
-    false,
-  );
+/** Number-10 shirt cloth with the original club crest and subtle stitched folds. */
+export function jerseyTexture(url: string, club: "flamengo" | "palmeiras", onLoaded: () => void) {
+  const size = 768;
+  const texture = canvasTexture(size, size, () => {}, false);
+  const canvas = texture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return texture;
+  if (club === "flamengo") {
+    for (let y = 0; y < size; y += 96) {
+      ctx.fillStyle = y % 192 === 0 ? COLORS.red : COLORS.black;
+      ctx.fillRect(0, y, size, 96);
+    }
+  } else {
+    ctx.fillStyle = COLORS.palmeiras;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    for (let x = 0; x < size; x += 96) ctx.fillRect(x, 0, 48, size);
+  }
+  // Collar, cuffs and the competition's large white squad number.
+  ctx.strokeStyle = club === "flamengo" ? COLORS.black : COLORS.white;
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.arc(size / 2, 42, 72, 0, Math.PI);
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "900 330px Arial, sans-serif";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = club === "flamengo" ? "rgba(0,0,0,0.8)" : "rgba(0,45,25,0.65)";
+  ctx.lineWidth = 20;
+  ctx.strokeText("10", size / 2, 425);
+  ctx.fillStyle = COLORS.white;
+  ctx.fillText("10", size / 2, 425);
+  for (let i = 0; i < 40; i++) {
+    const x = i * 20;
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.fillRect(x, 0, 3, size);
+    ctx.fillStyle = "rgba(0,0,0,0.035)";
+    ctx.fillRect(x + 10, 0, 3, size);
+  }
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.onload = () => {
-    const canvas = texture.image as HTMLCanvasElement;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    if (club === "flamengo") {
-      for (let y = 0; y < 512; y += 64) {
-        ctx.fillStyle = y % 128 === 0 ? COLORS.red : COLORS.black;
-        ctx.fillRect(0, y, 512, 64);
-      }
-      ctx.fillStyle = COLORS.white;
-      ctx.beginPath();
-      ctx.arc(256, 256, 202, 0, TAU);
-      ctx.fill();
-    }
-    ctx.drawImage(image, 72, 72, 368, 368);
-    ctx.strokeStyle = COLORS.white;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(256, 256, 250, 0, TAU);
-    ctx.stroke();
-    // Soft stitched folds, kept subtle so the original crest remains readable.
-    for (let i = 0; i < 32; i++) {
-      const x = i * 16;
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(x, 0, 2, 512);
-      ctx.fillStyle = "rgba(0,0,0,0.045)";
-      ctx.fillRect(x + 8, 0, 2, 512);
-    }
+    ctx.drawImage(image, 518, 125, 118, 118);
     texture.needsUpdate = true;
     onLoaded();
   };
   image.src = url;
+  texture.needsUpdate = true;
   return texture;
+}
+
+/** Brazilian flag held by the ceremony player, drawn locally with no image request. */
+export function brazilFlagTexture() {
+  return canvasTexture(768, 512, (ctx) => {
+    ctx.fillStyle = "#159447";
+    ctx.fillRect(0, 0, 768, 512);
+    ctx.fillStyle = COLORS.yellow;
+    ctx.beginPath();
+    ctx.moveTo(384, 42);
+    ctx.lineTo(704, 256);
+    ctx.lineTo(384, 470);
+    ctx.lineTo(64, 256);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#17458f";
+    ctx.beginPath();
+    ctx.arc(384, 256, 126, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.white;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.arc(388, 322, 158, Math.PI * 1.12, Math.PI * 1.82);
+    ctx.stroke();
+    ctx.fillStyle = COLORS.white;
+    ctx.font = "700 20px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ORDEM E PROGRESSO", 384, 246);
+    for (let i = 0; i < 18; i++) {
+      const a = i * 2.4;
+      ctx.beginPath();
+      ctx.arc(384 + Math.cos(a) * (65 + (i % 3) * 15), 276 + Math.sin(a) * 70, 3, 0, TAU);
+      ctx.fill();
+    }
+  }, false);
 }
 
 /** Label lying on a sector in the aerial view. */

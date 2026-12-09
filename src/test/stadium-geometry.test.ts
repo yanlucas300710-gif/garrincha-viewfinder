@@ -9,6 +9,7 @@ import {
   roofSurface,
   accessOpening,
   accessCentres,
+  CORNER_ACCESS_VERTICES,
   PITCH,
   RUNOFF,
   DUGOUT,
@@ -103,15 +104,21 @@ describe("realism and pitch clearance", () => {
     expect(DUGOUT.height).toBe(2.5);
   });
 
-  it("places 30-metre flags north and south facing west with the trophy between them", () => {
-    expect(CEREMONY.flagRadius).toBe(15);
-    expect(CEREMONY.flagZ).toEqual([-18, 18]);
+  it("places giant number-10 shirts north and south with the whole ceremony facing west", () => {
+    expect(CEREMONY.shirtWidth).toBe(30);
+    expect(CEREMONY.shirtLength).toBe(26);
+    expect(CEREMONY.shirtZ).toEqual([-18, 18]);
     expect(CEREMONY.facingYaw).toBe(-Math.PI / 2);
-    for (const z of CEREMONY.flagZ) {
-      expect(Math.abs(z) + CEREMONY.flagRadius).toBeLessThan(PITCH.halfLength);
-      expect(Math.abs(z) - CEREMONY.flagRadius).toBeGreaterThan(CEREMONY.pedestalWidth / 2);
+    expect(CEREMONY.shirtYaw).toBe(Math.PI / 2);
+    for (const z of CEREMONY.shirtZ) {
+      expect(Math.abs(z) + CEREMONY.shirtLength / 2).toBeLessThan(PITCH.halfLength);
+      expect(Math.abs(z) - CEREMONY.shirtLength / 2).toBeGreaterThan(CEREMONY.pedestalWidth / 2);
     }
-    expect(CEREMONY.flagRadius * 2 / (PITCH.halfWidth * 2)).toBeGreaterThan(0.4);
+    expect(CEREMONY.shirtWidth / (PITCH.halfWidth * 2)).toBeGreaterThan(0.4);
+    expect(CEREMONY.archX).toBeGreaterThan(0);
+    expect(CEREMONY.archHeight).toBeGreaterThan(CEREMONY.pedestalHeight + CEREMONY.trophyHeight);
+    expect(CEREMONY.playerX).toBeGreaterThan(CEREMONY.archX);
+    expect(CEREMONY.playerHeight).toBe(2.1);
   });
 
   it("uses a warm afternoon sun at 16h from the west for diagonal shadows", () => {
@@ -218,6 +225,17 @@ describe("reference architecture", () => {
     }
     expect(accessOpening("inferior", 0, 96)).toBe(true);
     expect(accessOpening("superior", 0, 96)).toBe(false);
+    for (const corner of CORNER_ACCESS_VERTICES) {
+      expect(accessCentres()).toContain(corner);
+      expect(accessOpening("inferior", ACCESS.firstRow, corner)).toBe(true);
+      expect(accessOpening("inferior", 14, corner)).toBe(false);
+    }
+  });
+  it("keeps both big screens level and attached to the inner roof above north and south", () => {
+    expect(SCREEN.x).toBe(0);
+    expect(SCREEN.yaw).toBe(0);
+    expect(SCREEN.z).toBeCloseTo(ROOF.innerZ + 0.8);
+    expect(SCREEN.y + SCREEN.height / 2).toBeLessThanOrEqual(ROOF.innerY);
   });
   it("suspends the press gallery on the west side below the roof", () => {
     expect(PRESS.x).toBeLessThan(-PITCH.halfWidth);

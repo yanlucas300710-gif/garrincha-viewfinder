@@ -24,12 +24,25 @@ export const DUGOUT = {
   technicalWidth: 2.6,
 } as const;
 export const CEREMONY = {
-  flagRadius: 15,
-  flagZ: [-18, 18],
+  /** Giant number-10 shirts, Flamengo north and Palmeiras south. */
+  shirtWidth: 30,
+  shirtLength: 26,
+  shirtZ: [-18, 18],
+  /** Vertical fronts face west; a shirt's neck also points west after it lies flat. */
   facingYaw: -Math.PI / 2,
+  shirtYaw: Math.PI / 2,
   pedestalHeight: 1.1,
   pedestalWidth: 1.1,
   trophyHeight: 2.2,
+  archX: 1.35,
+  archRadius: 3.5,
+  archHeight: 5.5,
+  archDepth: 0.35,
+  playerX: 4.4,
+  playerHeight: 2.1,
+  flagWidth: 2.4,
+  flagHeight: 1.5,
+  flagPoleHeight: 3.25,
 } as const;
 /** Fixed artistic approximation of west/north-west sun at 16h (not an ephemeris). */
 export const AFTERNOON = { hour: 16, sun: [-150, 90, -90] } as const;
@@ -167,10 +180,13 @@ export function accessCentres(): number[] {
   return Array.from({ length: 12 }, (_, i) => SECTOR_HALF_SPAN + i * AISLE_STEP * 3);
 }
 
+/** Four diagonal lower-bowl vomitories next to the corner flags. */
+export const CORNER_ACCESS_VERTICES = [24, 72, 120, 168] as const;
+
 export const SEAT = { pitch: 0.56, aisleWidth: 1.4, rowOffset: 0.62 } as const;
 
-/** Big screens hanging from the roof's inner ring behind each goal. */
-export const SCREEN = { x: 24, z: BOWL.b + 20, y: 38.6, width: 21, height: 8.6 } as const;
+/** Level big screens hanging from the roof's inner ring behind each goal. */
+export const SCREEN = { x: 0, z: ROOF.innerZ + 0.8, y: 38.6, width: 21, height: 8.6, yaw: 0 } as const;
 
 export function ringVertex(i: number, d: number): [x: number, z: number] {
   return ringPoint((i / RING_SEGMENTS) * TAU, d);

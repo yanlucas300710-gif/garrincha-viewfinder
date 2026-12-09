@@ -1,4 +1,8 @@
 # Roadmap
+- [ ] Cerimônia: camisas 10, arco dourado/verde/amarelo e jogadora com bandeira do Brasil, tudo voltado ao Oeste
+- [ ] Telões nivelados junto à borda interna da cobertura e quatro túneis inferiores nos cantos
+- [ ] Cadeiras em um único InstancedMesh, sem sombra própria, e pixelRatio máximo 1.55
+- [ ] Conferir visualmente mapa/foto reenviados, testar regras e fluxo em celular
 - [x] Cobertura elíptica contínua, camarotes nivelados, imprensa e acessos recortados
 - [x] Bandeirões ampliados Norte/Sul orientados ao Oeste, assentos detalhados e grama PBR
 - [x] Geometria, seleção, confirmação e renderização verificadas em computador/celular; recorte curvo da sombra no gramado não confirmado, fotorrealismo absoluto não alcançado

@@ -5,3 +5,4 @@
 - Trophy, dugouts and roof details: custom procedural interpretation of the user's reference photographs, not a surveyed or licensed engineering model.
 
 - Grass Path 2 diffuse, OpenGL normal and roughness maps: https://polyhaven.com/a/grass_path_2 — CC0, verified at https://polyhaven.com/license. Hosted copies, 1K maps.
+- Ceremony player base: `character.glb` from Kenney Starter Kit 3D Platformer, https://github.com/KenneyNL/Starter-Kit-3D-Platformer — CC0, verified in its README and LICENSE. Adapted with Brazil kit colours, hair and a procedural Brazilian flag.
