@@ -593,7 +593,7 @@ export function StadiumModel({
     const room = new RoomEnvironment();
     const environment = pmrem.fromScene(room, 0.04);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.18;
     scene.traverse((object) => {
       if (object instanceof THREE.DirectionalLight) object.shadow.camera.updateProjectionMatrix();
     });
