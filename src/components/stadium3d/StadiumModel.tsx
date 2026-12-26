@@ -525,7 +525,15 @@ export function StadiumModel({
 
   const materials = useMemo(
     () => ({
-      seat: new THREE.MeshPhysicalMaterial({ color: COLORS.seat, roughness: 0.32, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, bumpMap: assets.textures.micro, bumpScale: 0.003, side: THREE.DoubleSide }),
+          seat: new THREE.MeshStandardMaterial({
+      color: "#a81822",
+      roughness: 0.58,
+      metalness: 0.12,
+      bumpMap: assets.textures.micro,
+      bumpScale: 0.004,
+      side: THREE.DoubleSide,
+    }),
+
       roof: new THREE.MeshStandardMaterial({
         map: assets.textures.roof,
         color: COLORS.white,
